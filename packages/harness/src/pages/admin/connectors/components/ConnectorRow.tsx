@@ -79,12 +79,20 @@ export function ConnectorRow({ connector, workspaces, expanded, onExpandedChange
     <SettingsRow
       icon={<ConnectorIcon connector={connector} />}
       title={browserId ? 'Browser' : connector.label}
-      description={connector.kind === 'builtin' || browserId ? summary : connectorWhere(connector)}
+      description={
+        connector.kind === 'builtin' || browserId ? (
+          summary
+        ) : (
+          <>
+            {connectorWhere(connector)} <span className="sr-only">{summary}</span>
+          </>
+        )
+      }
       expanded={expanded}
       onExpandedChange={onExpandedChange}
       trailing={
         <>
-          <StatusDot status={connectorDot(connector, check.isPending)} aria-label={summary} />
+          <StatusDot status={connectorDot(connector, check.isPending)} />
           {owned && (
             <Dropdown
               align="end"

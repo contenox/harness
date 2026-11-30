@@ -92,10 +92,14 @@ export function ProjectsSection(props: Props) {
                       setMenuFor(null);
                       props.onRenameProject(root);
                     }}
-                    onRemove={() => {
-                      setMenuFor(null);
-                      props.onRemoveProject(root, sessions.length);
-                    }}
+                    onRemove={
+                      root.default || root.managed === false
+                        ? undefined
+                        : () => {
+                            setMenuFor(null);
+                            props.onRemoveProject(root, sessions.length);
+                          }
+                    }
                   />
                 }>
                 <SessionList sessions={sessions} {...list} />

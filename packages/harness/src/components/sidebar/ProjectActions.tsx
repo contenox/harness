@@ -10,7 +10,7 @@ type Props = {
   onPermissions: () => void;
   onRepository: () => void;
   onRename: () => void;
-  onRemove: () => void;
+  onRemove?: () => void;
 };
 
 /** Hover actions of a project row: new session in the project and a "..." menu. */
@@ -53,9 +53,11 @@ export function ProjectActions({
         <DropdownItem icon={<Pencil className="size-3.5" />} onClick={onRename}>
           {t('acp_sidebar.rename_project')}
         </DropdownItem>
-        <DropdownItem danger icon={<Trash2 className="size-3.5" />} onClick={onRemove}>
-          {t('acp_sidebar.remove_project')}
-        </DropdownItem>
+        {onRemove && (
+          <DropdownItem danger icon={<Trash2 className="size-3.5" />} onClick={onRemove}>
+            {t('acp_sidebar.remove_project')}
+          </DropdownItem>
+        )}
       </Dropdown>
     </>
   );

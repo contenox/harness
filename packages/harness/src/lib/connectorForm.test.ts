@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   emptyConnectorForm,
   formFromMcpServer,
+  formFromRemoteTools,
   mcpInputFromForm,
   parseHeaders,
   remoteToolsInputFromForm,
@@ -149,6 +150,23 @@ describe('connector form', () => {
       validateConnectorForm(form({ kind: 'remote', name: 'ok', url: 'https://x/mcp' }), [], false),
     ).toEqual({});
   });
+
+  it.each([false, 0, null, 'false', '12', '', { enabled: true }, [1, 2]])(
+    'keeps an existing OpenAPI property value when changing the timeout (%j)',
+    value => {
+      const properties = { name: 'filter', value, in: 'body' as const };
+      const values = formFromRemoteTools({
+        id: '123',
+        name: 'api',
+        endpointUrl: 'https://api',
+        timeoutMs: 1000,
+        properties,
+      });
+      values.timeoutMs = '2000';
+      expect(validateConnectorForm(values, [], true)).toEqual({});
+      expect(remoteToolsInputFromForm(values).properties).toEqual(properties);
+    },
+  );
 
   it('builds OpenAPI tools and per-chat ACP servers', () => {
     expect(

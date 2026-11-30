@@ -115,9 +115,6 @@ export function SettingsRow({
         <span className="truncate text-[13px] font-medium text-text">{title}</span>
         {description && <span className="truncate text-xs text-text-muted">{description}</span>}
       </span>
-      {trailing && (
-        <span className="flex shrink-0 items-center gap-2 text-xs text-text-muted">{trailing}</span>
-      )}
       {hasBody && (
         <ChevronRight
           aria-hidden
@@ -130,30 +127,40 @@ export function SettingsRow({
     </>
   );
 
-  const headerClasses = "flex w-full items-center gap-3 px-4 py-3 text-left";
+  const headerClasses = "flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left";
 
   return (
     <div data-expanded={expanded || undefined} className={cn(disabled && "opacity-50", className)}>
-      {hasBody ? (
-        <button
-          type="button"
-          id={headerId}
-          {...{ [HEADER_ATTR]: "" }}
-          aria-expanded={expanded}
-          aria-controls={bodyId}
-          disabled={disabled}
-          onClick={toggle}
-          className={cn(
-            headerClasses,
-            "transition-colors hover:bg-hover disabled:pointer-events-none",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60",
-          )}
-        >
-          {content}
-        </button>
-      ) : (
-        <div className={headerClasses}>{content}</div>
-      )}
+      <div className="flex items-center">
+        {hasBody ? (
+          <button
+            type="button"
+            id={headerId}
+            {...{ [HEADER_ATTR]: "" }}
+            aria-expanded={expanded}
+            aria-controls={bodyId}
+            disabled={disabled}
+            onClick={toggle}
+            className={cn(
+              headerClasses,
+              "transition-colors hover:bg-hover disabled:pointer-events-none",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60",
+            )}
+          >
+            {content}
+          </button>
+        ) : (
+          <div className={headerClasses}>{content}</div>
+        )}
+        {trailing && (
+          <div
+            inert={disabled || undefined}
+            className="flex shrink-0 items-center gap-2 pr-4 text-xs text-text-muted"
+          >
+            {trailing}
+          </div>
+        )}
+      </div>
       {hasBody && (
         <div
           className={cn(

@@ -53,6 +53,7 @@ export function ConnectorForm({
 }: Props) {
   const { t } = useTranslation();
   const [values, setValues] = useState<ConnectorFormValues>(initial ?? emptyConnectorForm);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [errors, setErrors] = useState<ConnectorFormErrors>({});
   const picker = typeof window !== 'undefined' ? window.contenoxDesktop : undefined;
 
@@ -68,7 +69,19 @@ export function ConnectorForm({
     event.preventDefault();
     const found = validateConnectorForm(values, takenNames, editing);
     setErrors(found);
-    if (Object.keys(found).length > 0) return;
+    if (Object.keys(found).length > 0) {
+      if (
+        found.inject ||
+        found.connectTimeout ||
+        found.propName ||
+        found.propValue ||
+        found.loginUrl ||
+        found.extract
+      ) {
+        setAdvancedOpen(true);
+      }
+      return;
+    }
     onSave(values);
   };
 
@@ -301,7 +314,10 @@ export function ConnectorForm({
       )}
 
       {!forChat && (!preset || registeredClient) && (
-        <Disclosure label={t('connectors.form.advanced')}>
+        <Disclosure
+          label={t('connectors.form.advanced')}
+          open={advancedOpen}
+          onOpenChange={setAdvancedOpen}>
           <div className="flex flex-col gap-4 pt-2">
             <FormField
               label={t('connectors.form.inject')}
@@ -344,7 +360,7 @@ export function ConnectorForm({
               <>
                 <FormField
                   label={t('connectors.form.prop')}
-                  error={err('propName')}
+                  error={err('propName') ?? err('propValue')}
                   description={t('connectors.form.prop_hint')}>
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <Input
@@ -360,8 +376,17 @@ export function ConnectorForm({
                     <Input
                       value={values.propValue}
                       onChange={e => set('propValue', e.target.value)}
-                      placeholder={t('connectors.form.prop_value')}
-                      aria-label={t('connectors.form.prop_value')}
+                      placeholder={t(
+                        values.propValueIsJson
+                          ? 'connectors.form.json_value'
+                          : 'connectors.form.prop_value',
+                      )}
+                      aria-label={t(
+                        values.propValueIsJson
+                          ? 'connectors.form.json_value'
+                          : 'connectors.form.prop_value',
+                      )}
+                      error={!!errors.propValue}
                       spellCheck={false}
                       mono
                       className="sm:flex-1"

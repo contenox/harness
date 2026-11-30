@@ -415,7 +415,8 @@ test('R14 connectors: a remote MCP server with a wrong URL is Not available with
     await page.getByRole('textbox', { name: /Server URL/ }).fill('http://127.0.0.1:9/mcp');
     await page.getByRole('button', { name: 'Add and check' }).click();
 
-    await expect(page.getByText('Not available', { exact: true })).toBeVisible({ timeout: 60_000 });
+    const details = page.getByRole('region', { name: new RegExp(`^${name}`) });
+    await expect(details.getByText('Not available', { exact: true })).toBeVisible({ timeout: 60_000 });
     await page.getByRole('button', { name: 'Details' }).first().click();
     await expect(
       page.getByText(/initialize|dial tcp|connect failed|rejected by transport/i).first(),
@@ -452,6 +453,20 @@ test('R15 connectors: an OpenAPI service is Ready and lists its operations', asy
     const found = (await listConnectors(request)).find(item => item.name === name);
     expect(found?.kind).toBe('openapi');
     expect((found?.tools ?? []).map(tool => tool.name).sort()).toEqual(['getItem', 'listItems']);
+
+    await page.getByRole('button', { name: `More actions for ${name}`, exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+    const advanced = page.getByRole('button', { name: 'Advanced', exact: true });
+    await advanced.click();
+    const params = page.getByPlaceholder('tenant=acme').filter({ visible: true });
+    await params.fill('missing-separator');
+    await advanced.click();
+    await page.getByRole('button', { name: 'Save and check', exact: true }).click();
+    await expect(advanced).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByText('Write each line as name=value.', { exact: true })).toBeVisible();
+    await params.fill('tenant=acme');
+    await page.getByRole('button', { name: 'Save and check', exact: true }).click();
+    await expect(advanced).toBeHidden();
   } finally {
     await removeConnector(request, name);
   }

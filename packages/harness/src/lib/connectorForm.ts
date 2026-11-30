@@ -35,6 +35,7 @@ export type ConnectorFormValues = {
   oauthTokenUrl: string;
   propName: string;
   propValue: string;
+  propValueIsJson: boolean;
   propIn: InjectionArgIn;
   login: boolean;
   loginMethod: string;
@@ -65,6 +66,7 @@ export type ConnectorFormErrors = Partial<
     | 'inject'
     | 'connectTimeout'
     | 'propName'
+    | 'propValue'
     | 'loginUrl'
     | 'extract',
     string
@@ -97,6 +99,7 @@ export const emptyConnectorForm: ConnectorFormValues = {
   oauthTokenUrl: '',
   propName: '',
   propValue: '',
+  propValueIsJson: false,
   propIn: 'body',
   login: false,
   loginMethod: 'POST',
@@ -228,7 +231,16 @@ export function formFromRemoteTools(tools: RemoteToolsEntry): ConnectorFormValue
     timeoutMs: String(tools.timeoutMs || 10000),
     inject: envText(tools.injectParams),
     propName: tools.properties?.name ?? '',
-    propValue: tools.properties?.value == null ? '' : String(tools.properties.value),
+    propValue:
+      typeof tools.properties?.value === 'string'
+        ? tools.properties.value
+        : tools.properties?.name
+          ? (JSON.stringify(tools.properties.value) ?? '')
+          : '',
+    propValueIsJson:
+      !!tools.properties?.name &&
+      tools.properties.value !== undefined &&
+      typeof tools.properties.value !== 'string',
     propIn: tools.properties?.in || 'body',
     login: !!tools.authFlow,
     loginMethod: tools.authFlow?.loginMethod || 'POST',
@@ -298,6 +310,13 @@ export function validateConnectorForm(
       errors.specUrl = 'connectors.form.spec_invalid';
     const ms = Number(values.timeoutMs);
     if (!Number.isInteger(ms) || ms <= 0) errors.timeoutMs = 'connectors.form.timeout_invalid';
+    if (values.propValueIsJson && values.propName.trim()) {
+      try {
+        JSON.parse(values.propValue);
+      } catch {
+        errors.propValue = 'connectors.form.invalid_json_value';
+      }
+    }
     if (values.propValue.trim() && !values.propName.trim())
       errors.propName = 'connectors.form.prop_name_required';
     if (values.login) {
@@ -350,7 +369,11 @@ export function remoteToolsInputFromForm(values: ConnectorFormValues): RemoteToo
     headers: parseHeaders(values.headers).headers,
     injectParams: parseEnv(values.inject).env,
     properties: values.propName.trim()
-      ? { name: values.propName.trim(), value: values.propValue, in: values.propIn }
+      ? {
+          name: values.propName.trim(),
+          value: values.propValueIsJson ? JSON.parse(values.propValue) : values.propValue,
+          in: values.propIn,
+        }
       : { name: '', value: null, in: '' },
     authFlow: values.login
       ? {
