@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useReducer, useRef } from 'react';
 import { buffersReducer, touchedPaths, type EditorBuffers } from '../lib/editorBuffers';
 import { ApiError } from '../lib/fetch';
 import { cwdRawFetch } from '../lib/projectRuntime';
@@ -90,6 +90,7 @@ export function useEditorBuffers(
   ref.current = buffers;
   const checks = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const reported = useRef(new Map<string, boolean>());
+  const generation = useRef(0);
 
   const report = useCallback(
     (path: string, dirty: boolean) => {
@@ -100,20 +101,23 @@ export function useEditorBuffers(
     [root],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     dispatch({ type: 'reset' });
     reported.current.clear();
     const pending = checks.current;
     return () => {
+      generation.current++;
       pending.forEach(timer => clearTimeout(timer));
       pending.clear();
     };
   }, [root]);
 
   const load = useCallback(
-    async (path: string) => {
+    async (path: string, markClean = false) => {
+      const owner = generation.current;
       try {
         const v = await readVersion(path);
+        if (owner !== generation.current) return;
         dispatch({
           type: 'loaded',
           path,
@@ -122,11 +126,12 @@ export function useEditorBuffers(
           binary: v.isBinary,
           base64: v.base64,
         });
+        if (markClean) report(path, false);
       } catch {
-        dispatch({ type: 'loadFailed', path });
+        if (owner === generation.current) dispatch({ type: 'loadFailed', path });
       }
     },
-    [readVersion],
+    [readVersion, report],
   );
 
   const open = useCallback(
@@ -152,8 +157,10 @@ export function useEditorBuffers(
 
   const conflictFrom = useCallback(
     async (path: string, reason: 'save' | 'disk', currentEtag: string) => {
+      const owner = generation.current;
       try {
         const v = await readVersion(path);
+        if (owner !== generation.current) return;
         dispatch({
           type: 'conflicted',
           path,
@@ -165,6 +172,7 @@ export function useEditorBuffers(
           },
         });
       } catch (err) {
+        if (owner !== generation.current) return;
         const deleted = err instanceof ApiError && err.status === 404;
         dispatch({
           type: 'conflicted',
@@ -181,8 +189,10 @@ export function useEditorBuffers(
       const b = ref.current[path];
       if (!root || !b || b.status !== 'ready' || b.saving) return false;
       const text = b.text;
+      const owner = generation.current;
       dispatch({ type: 'saveStarted', path });
       const result = await putFile(root, path, text, ifMatch);
+      if (owner !== generation.current) return false;
       if (result.kind === 'saved') {
         dispatch({ type: 'saved', path, text, etag: result.etag });
         if (ref.current[path]?.text === text) report(path, false);
@@ -208,25 +218,7 @@ export function useEditorBuffers(
     [write],
   );
 
-  const reload = useCallback(
-    async (path: string) => {
-      try {
-        const v = await readVersion(path);
-        dispatch({
-          type: 'loaded',
-          path,
-          text: v.text,
-          etag: v.etag,
-          binary: v.isBinary,
-          base64: v.base64,
-        });
-        report(path, false);
-      } catch {
-        dispatch({ type: 'loadFailed', path });
-      }
-    },
-    [readVersion, report],
-  );
+  const reload = useCallback((path: string) => load(path, true), [load]);
 
   const close = useCallback(
     (path: string) => {
@@ -259,8 +251,10 @@ export function useEditorBuffers(
             checks.current.delete(path);
             const b = ref.current[path];
             if (!b || b.status === 'loading' || b.saving) return;
+            const owner = generation.current;
             void readVersion(path)
-              .then(v =>
+              .then(v => {
+                if (owner !== generation.current) return;
                 dispatch({
                   type: 'diskChanged',
                   path,
@@ -268,9 +262,10 @@ export function useEditorBuffers(
                   etag: v.etag,
                   binary: v.isBinary,
                   base64: v.base64,
-                }),
-              )
+                });
+              })
               .catch(err => {
+                if (owner !== generation.current) return;
                 if (err instanceof ApiError && err.status === 404) {
                   dispatch({ type: 'diskChanged', path, text: null, etag: '' });
                 }

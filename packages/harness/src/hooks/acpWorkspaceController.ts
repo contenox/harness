@@ -165,8 +165,7 @@ export function createAcpWorkspaceController(
   sessionsDispatch: SessionsDispatch,
 ): AcpWorkspaceController {
   const cwd = deps.cwd ?? '/';
-  // A session's own folder (from session/list or creation). Falling back to '/' breaks on
-  // Windows, where '/' is not an absolute path and load/resume is rejected as invalid.
+  // Older sessions may omit cwd. Preserve the controller default for those records.
   const cwdFor = (id: SessionId): string => sessionCwds.get(id) ?? cwd;
   const buildClient = deps.createClient ?? ((transport: Transport) => createAcpClient(transport));
 
@@ -174,6 +173,8 @@ export function createAcpWorkspaceController(
   let client: AcpClient | null = null;
   let currentTransport: Transport | null = null;
   let connectPromise: Promise<void> | null = null;
+  let sessionIndex: { client: AcpClient; ready: Promise<void>; complete: boolean } | null = null;
+  const openingTabs = new Map<SessionId, { done: Promise<void>; cancel: AbortController }>();
 
   const openSessions = new Map<SessionId, OpenSessionEntry>();
   const projectConns = new Map<string, ProjectConn>();
@@ -210,11 +211,7 @@ export function createAcpWorkspaceController(
 
   async function targetForCwd(sessionCwd: string | undefined): Promise<string> {
     if (!deps.resolveProject || !sessionCwd) return '';
-    try {
-      return (await deps.resolveProject(sessionCwd)) || '';
-    } catch {
-      return '';
-    }
+    return deps.resolveProject(sessionCwd);
   }
 
   async function clientForTarget(target: string): Promise<AcpClient> {
@@ -516,7 +513,7 @@ export function createAcpWorkspaceController(
       c.onAgentDeclarationsChanged?.(deps.onAgentDeclarationsChanged);
   }
 
-  async function refreshSessionsInternal(c: AcpClient): Promise<void> {
+  async function readSessionIndex(c: AcpClient): Promise<void> {
     const collected: SessionInfo[] = [];
     let cursor: string | undefined;
     for (;;) {
@@ -525,9 +522,23 @@ export function createAcpWorkspaceController(
       if (!page.nextCursor) break;
       cursor = page.nextCursor;
     }
-    if (disposed) return;
+    if (disposed || client !== c) return;
     for (const s of collected) if (s.cwd) sessionCwds.set(s.sessionId, s.cwd);
     workspaceDispatch({ type: 'sessions_replaced', sessions: collected });
+  }
+
+  async function loadSessionIndex(c: AcpClient, refresh = false): Promise<void> {
+    if (sessionIndex?.client === c && (!refresh || !sessionIndex.complete))
+      return sessionIndex.ready;
+    const entry = { client: c, ready: readSessionIndex(c), complete: false };
+    sessionIndex = entry;
+    try {
+      await entry.ready;
+      entry.complete = true;
+    } catch (error) {
+      if (sessionIndex === entry) sessionIndex = null;
+      throw error;
+    }
   }
 
   function connect(): Promise<void> {
@@ -626,7 +637,7 @@ export function createAcpWorkspaceController(
         promptCapabilities: established.promptCapabilities,
       });
       void refreshWorkspaceConfigOptionsFor(established.client);
-      await refreshSessionsInternal(established.client);
+      await loadSessionIndex(established.client);
     } catch (err) {
       if (disposed) return;
       guardAuthRequired(err);
@@ -695,7 +706,7 @@ export function createAcpWorkspaceController(
       void refreshWorkspaceConfigOptionsFor(established.client);
       await restoreOpenSessions(established.client);
       if (disposed) return;
-      await refreshSessionsInternal(established.client);
+      await loadSessionIndex(established.client);
     } catch (err) {
       if (disposed) return;
       if (isAuthRequired(err)) {
@@ -746,7 +757,7 @@ export function createAcpWorkspaceController(
 
   async function refreshSessions(): Promise<void> {
     if (disposed || !client) return;
-    await refreshSessionsInternal(client);
+    await loadSessionIndex(client, true);
   }
 
   function focusEmpty(): void {
@@ -830,7 +841,12 @@ export function createAcpWorkspaceController(
   }
 
   async function openSessionTab(id: SessionId): Promise<void> {
-    if (disposed || !client) return;
+    if (disposed) return;
+    const pending = openingTabs.get(id);
+    if (pending) {
+      setFocus(id);
+      return pending.done;
+    }
 
     if (openSessions.has(id)) {
       setFocus(id);
@@ -838,6 +854,17 @@ export function createAcpWorkspaceController(
       return;
     }
 
+    const cancel = new AbortController();
+    const done = loadTab(id, cancel.signal);
+    openingTabs.set(id, { done, cancel });
+    try {
+      await done;
+    } finally {
+      if (openingTabs.get(id)?.done === done) openingTabs.delete(id);
+    }
+  }
+
+  async function loadTab(id: SessionId, signal: AbortSignal): Promise<void> {
     const start = performance.now();
     workspaceDispatch({ type: 'session_load_start' });
     setFocus(id);
@@ -845,26 +872,43 @@ export function createAcpWorkspaceController(
 
     let target = '';
     let c: AcpClient;
+    let sessionCwd: string;
     try {
-      if (deps.resolveProject) {
-        target = await targetForCwd(sessionCwds.get(id));
-        c = await clientForTarget(target);
-      } else {
-        c = client as AcpClient;
-      }
+      if (!client) await connect();
+      if (disposed || signal.aborted) return;
+      if (!client) throw new Error('acp: workspace controller is not connected');
+      const indexClient = client;
+      if (!sessionCwds.has(id)) await loadSessionIndex(indexClient);
+      if (disposed || signal.aborted) return;
+      if (indexClient !== client)
+        throw new Error('The workspace connection changed. Reopen the session to retry.');
+      const savedCwd = sessionCwds.get(id);
+      sessionCwd = savedCwd ?? cwd;
+      target = await targetForCwd(savedCwd);
+      if (disposed || signal.aborted) return;
+      c = await clientForTarget(target);
     } catch (err) {
+      if (disposed || signal.aborted) return;
       removeSlice(id);
-      if (focusedSessionId === id) focusEmpty();
-      workspaceDispatch({ type: 'session_load_failed', message: errMessage(err) });
+      if (focusedSessionId === id) {
+        focusEmpty();
+        workspaceDispatch({ type: 'session_load_failed', message: errMessage(err) });
+      }
+      return;
+    }
+    if (disposed || signal.aborted) {
+      closeIdleProject(target);
       return;
     }
     trackSubscription(id, c, target);
 
     try {
-      const result = await runGuarded(() => c.loadSession(id, cwdFor(id)));
+      const result = await runGuarded(() => c.loadSession(id, sessionCwd));
+      if (disposed || signal.aborted) return;
       if (result.configOptions)
         sessionDispatch(id, { type: 'config_options', configOptions: result.configOptions });
     } catch (err) {
+      if (disposed || signal.aborted) return;
       teardownSession(id, c);
       if (focusedSessionId === id) focusEmpty();
       if (classifySessionOpenFailure(err) === 'not_found') {
@@ -890,9 +934,14 @@ export function createAcpWorkspaceController(
   }
 
   function closeSessionTab(id: SessionId): void {
-    if (disposed || !openSessions.has(id)) return;
+    if (disposed) return;
+    const pending = openingTabs.get(id);
+    pending?.cancel.abort();
+    openingTabs.delete(id);
+    if (!pending && !openSessions.has(id)) return;
     const wasFocused = focusedSessionId === id;
-    teardownSession(id, client);
+    if (openSessions.has(id)) teardownSession(id, client);
+    else removeSlice(id);
     if (wasFocused) {
       const next = openSessions.keys().next();
       if (next.done) focusEmpty();

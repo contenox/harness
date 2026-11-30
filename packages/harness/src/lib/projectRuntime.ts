@@ -39,7 +39,7 @@ const prefixCache = new Map<string, Promise<string>>();
 
 /**
  * Starts (or reuses) the runtime of a project folder and returns its URL prefix. Returns ''
- * (same origin) when there is no bridge, or when the runtime cannot be ensured (dev mode).
+ * (same origin) when there is no bridge or the bridge selects the shared dev runtime.
  * Failures are not cached, so the next call tries again.
  */
 export function ensureProjectPrefix(path: string, opts?: { force?: boolean }): Promise<string> {
@@ -53,12 +53,13 @@ export function ensureProjectPrefix(path: string, opts?: { force?: boolean }): P
     .ensureProjectRuntime(key)
     .then(res => {
       if (res.ok) return normalizePrefix(res.prefix);
-      prefixCache.delete(key);
-      return '';
+      throw new Error(
+        'The selected workspace is unavailable.' + (res.error ? ' ' + res.error : ''),
+      );
     })
-    .catch(() => {
-      prefixCache.delete(key);
-      return '';
+    .catch(error => {
+      if (prefixCache.get(key) === pending) prefixCache.delete(key);
+      throw error;
     });
   prefixCache.set(key, pending);
   return pending;
@@ -101,21 +102,25 @@ function apiErrorIsNotRunning(err: unknown): boolean {
 }
 
 const ROOTS_TTL_MS = 10_000;
-let rootsCache: { at: number; roots: WorkspaceRoot[] } | null = null;
+let rootsCache: { expiresAt: number; roots: Promise<WorkspaceRoot[]> } | null = null;
 
 export function invalidateKnownRoots(): void {
   rootsCache = null;
 }
 
 async function loadRoots(): Promise<WorkspaceRoot[]> {
-  if (rootsCache && Date.now() - rootsCache.at < ROOTS_TTL_MS) return rootsCache.roots;
+  if (rootsCache && Date.now() < rootsCache.expiresAt) return rootsCache.roots;
+  const roots = api.getWorkspaceRoots().then(response => response.roots ?? []);
+  const entry = { roots, expiresAt: Infinity };
+  rootsCache = entry;
   try {
-    const resp = await api.getWorkspaceRoots();
-    rootsCache = { at: Date.now(), roots: resp.roots ?? [] };
-  } catch {
-    rootsCache = { at: Date.now(), roots: rootsCache?.roots ?? [] };
+    const result = await roots;
+    entry.expiresAt = Date.now() + ROOTS_TTL_MS;
+    return result;
+  } catch (error) {
+    if (rootsCache === entry) rootsCache = null;
+    throw error;
   }
-  return rootsCache.roots;
 }
 
 /**
@@ -207,9 +212,14 @@ export function useCwdPrefix(cwd: string | null | undefined): string | null {
   useEffect(() => {
     if (direct) return;
     let cancelled = false;
-    void prefixForCwd(cwd).then(prefix => {
-      if (!cancelled) setState({ cwd, prefix });
-    });
+    void prefixForCwd(cwd).then(
+      prefix => {
+        if (!cancelled) setState({ cwd, prefix });
+      },
+      () => {
+        if (!cancelled) setState(null);
+      },
+    );
     return () => {
       cancelled = true;
     };

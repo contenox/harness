@@ -2011,6 +2011,105 @@ describe('acpWorkspaceController: image prompt capability + image blocks', () =>
 });
 
 describe('acpWorkspaceController: session cwd on load', () => {
+  it('does not reopen a tab closed while its saved directory is being looked up', async () => {
+    const h = setup();
+    try {
+      const connecting = h.controller.connect();
+      await flushMicrotasks();
+      const t = h.transports[0];
+      t.feed({ jsonrpc: '2.0', id: t.lastSent().id, result: { protocolVersion: 1 } });
+      await flushMicrotasks();
+      const listing = t.lastSent();
+      expect(listing.method).toBe('session/list');
+      const opening = h.controller.openSessionTab('saved');
+      h.controller.closeSessionTab('saved');
+      t.feed({
+        jsonrpc: '2.0',
+        id: listing.id,
+        result: {
+          sessions: [{ sessionId: 'saved', cwd: '/projects/saved' }],
+        },
+      });
+      await Promise.all([connecting, opening]);
+      expect(t.sent.filter(req => req.method === 'session/load')).toEqual([]);
+      expect(h.sliceOf('saved')).toBeUndefined();
+    } finally {
+      h.controller.dispose();
+    }
+  });
+
+  it('restores a route opened during initialization exactly once with its saved cwd', async () => {
+    const h = setup();
+    try {
+      const connecting = h.controller.connect();
+      const first = h.controller.openSessionTab('saved');
+      const second = h.controller.openSessionTab('saved');
+      await flushMicrotasks();
+      const t = h.transports[0];
+      t.feed({ jsonrpc: '2.0', id: t.lastSent().id, result: { protocolVersion: 1 } });
+      await flushMicrotasks();
+      t.feed({
+        jsonrpc: '2.0',
+        id: t.lastSent().id,
+        result: {
+          sessions: [{ sessionId: 'saved', cwd: '/projects/saved' }],
+        },
+      });
+      await connecting;
+      await flushMicrotasks();
+      const loads = t.sent.filter(req => req.method === 'session/load');
+      for (const req of loads) t.feed({ jsonrpc: '2.0', id: req.id, result: {} });
+      await Promise.all([first, second]);
+      expect(loads.map(req => req.params)).toEqual([
+        expect.objectContaining({ sessionId: 'saved', cwd: '/projects/saved' }),
+      ]);
+    } finally {
+      h.controller.dispose();
+    }
+  });
+
+  it('uses the saved cwd when the route opens by ID before the last session-list page arrives', async () => {
+    const h = setup();
+    try {
+      const connecting = h.controller.connect();
+      await flushMicrotasks();
+      const t = h.transports[0];
+      t.feed({ jsonrpc: '2.0', id: t.lastSent().id, result: { protocolVersion: 1 } });
+      await flushMicrotasks();
+      expect(t.lastSent().method).toBe('session/list');
+      t.feed({
+        jsonrpc: '2.0',
+        id: t.lastSent().id,
+        result: {
+          sessions: [{ sessionId: 'recent', cwd: '/work' }],
+          nextCursor: 'older',
+        },
+      });
+      await flushMicrotasks();
+      const page = t.lastSent();
+      expect(page.params).toMatchObject({ cursor: 'older' });
+      const opening = h.controller.openSessionTab('old');
+      await flushMicrotasks();
+      t.feed({
+        jsonrpc: '2.0',
+        id: page.id,
+        result: {
+          sessions: [{ sessionId: 'old', cwd: '/projects/old' }],
+        },
+      });
+      await connecting;
+      await flushMicrotasks();
+      const loads = t.sent.filter(req => req.method === 'session/load');
+      for (const req of loads) t.feed({ jsonrpc: '2.0', id: req.id, result: {} });
+      await opening;
+      expect(loads.map(req => req.params)).toEqual([
+        expect.objectContaining({ sessionId: 'old', cwd: '/projects/old' }),
+      ]);
+    } finally {
+      h.controller.dispose();
+    }
+  });
+
   it('loads a listed session with its own cwd, not the controller default (Windows paths)', async () => {
     const h = setup();
     const p = h.controller.connect();

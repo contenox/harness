@@ -70,8 +70,6 @@ export async function apiFetch<T>(url: string, options?: ApiFetchOptions): Promi
       headers,
       signal: controller.signal,
     });
-    if (timeoutId !== null) clearTimeout(timeoutId);
-
     if (!response.ok) {
       let errorMessage = i18n.t('errors.unknown');
       let errorDetails = null;
@@ -114,19 +112,21 @@ export async function apiFetch<T>(url: string, options?: ApiFetchOptions): Promi
       throw new ApiError(i18n.t('errors.invalidResponse'), response.status, { cause: error });
     }
   } catch (error) {
-    if (timeoutId !== null) clearTimeout(timeoutId);
-
-    if (error instanceof ApiError) throw error;
-
-    if (error instanceof DOMException && error.name === 'AbortError') {
+    if (
+      controller.signal.aborted ||
+      (error instanceof DOMException && error.name === 'AbortError')
+    ) {
       throw new ApiError(timedOut ? i18n.t('errors.timeout') : i18n.t('errors.cancelled'), 0);
     }
+    if (error instanceof ApiError) throw error;
 
     if (error instanceof Error) {
       throw new ApiError(error.message, 0);
     }
 
     throw new ApiError(i18n.t('errors.unknown'), 0);
+  } finally {
+    if (timeoutId !== null) clearTimeout(timeoutId);
   }
 }
 

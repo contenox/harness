@@ -32,8 +32,10 @@ export function projectName(root: WorkspaceRoot): string {
   return folder || root.path;
 }
 
-function containsPath(root: string, target: string): boolean {
-  return target === root || (target.startsWith(root) && /[\\/]/.test(target.charAt(root.length)));
+function comparisonPath(path: string): string {
+  const windows = /^(?:[a-z]:[\\/]|[\\/]{2})/i.test(path);
+  const normalized = windows ? path.replace(/\\/g, '/').toLowerCase() : path;
+  return normalized.replace(/\/+$/, '');
 }
 
 export function projectForCwd(
@@ -41,12 +43,12 @@ export function projectForCwd(
   roots: readonly WorkspaceRoot[],
 ): WorkspaceRoot | null {
   if (!cwd) return null;
-  const target = cwd.replace(/[\\/]+$/, '');
+  const target = comparisonPath(cwd);
   let best: WorkspaceRoot | null = null;
   let bestLen = -1;
   for (const root of roots) {
-    const rootPath = root.path.replace(/[\\/]+$/, '');
-    if (!containsPath(rootPath, target)) continue;
+    const rootPath = comparisonPath(root.path);
+    if (target !== rootPath && !target.startsWith(rootPath + '/')) continue;
     if (rootPath.length > bestLen) {
       best = root;
       bestLen = rootPath.length;

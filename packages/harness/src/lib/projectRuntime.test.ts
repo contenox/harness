@@ -11,8 +11,10 @@ vi.mock('./api', () => ({
   },
 }));
 
+import { api } from './api';
 import {
   acpWsUrl,
+  cwdApiFetch,
   cwdRawFetch,
   ensureProjectPrefix,
   isRuntimeNotRunning,
@@ -57,13 +59,18 @@ describe('projectRuntime', () => {
     expect(ensure).toHaveBeenCalledTimes(2);
   });
 
-  it('falls back to same origin and does not cache a failed ensure', async () => {
+  it('accepts the shared development runtime selected by the desktop bridge', async () => {
+    installBridge(async () => ({ ok: true, key: '', prefix: '' }));
+    expect(await prefixForCwd('/proj/a')).toBe('');
+  });
+
+  it('reports a startup failure and retries on the next ensure', async () => {
     const ensure = vi
       .fn<Ensure>()
-      .mockResolvedValueOnce({ ok: false, error: 'dev' })
+      .mockResolvedValueOnce({ ok: false, error: 'startup failed' })
       .mockResolvedValueOnce({ ok: true, key: 'k', prefix: '/rt/k' });
     installBridge(ensure);
-    expect(await ensureProjectPrefix('/proj/a')).toBe('');
+    await expect(ensureProjectPrefix('/proj/a')).rejects.toThrow('startup failed');
     expect(await ensureProjectPrefix('/proj/a')).toBe('/rt/k');
   });
 
@@ -71,6 +78,32 @@ describe('projectRuntime', () => {
     installBridge(async () => ({ ok: true, key: 'k', prefix: '/rt/k' }));
     expect(await prefixForCwd('/proj/a/sub')).toBe('/rt/k');
     expect(await prefixForCwd('/other')).toBe('');
+  });
+
+  it('recovers from a cold inventory failure without sending a file listing to the default runtime', async () => {
+    vi.mocked(api.getWorkspaceRoots).mockRejectedValueOnce(new Error('inventory unavailable'));
+    installBridge(async () => ({ ok: true, key: 'k', prefix: '/rt/k' }));
+    const paths: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      paths.push(new URL(url).pathname);
+      return Response.json([]);
+    });
+    const list = () => cwdApiFetch('/proj/a/sub', '/api/files?path=.&root=/proj/a/sub');
+    await expect(list()).rejects.toThrow('inventory unavailable');
+    expect(paths).toEqual([]);
+    await list();
+    expect(paths).toEqual(['/rt/k/api/files']);
+  });
+
+  it('shares the inventory lookup between concurrent project requests', async () => {
+    installBridge(async () => ({ ok: true, key: 'k', prefix: '/rt/k' }));
+    const lookup = vi.mocked(api.getWorkspaceRoots);
+    lookup.mockClear();
+    expect(await Promise.all([prefixForCwd('/proj/a'), prefixForCwd('/proj/a/sub')])).toEqual([
+      '/rt/k',
+      '/rt/k',
+    ]);
+    expect(lookup).toHaveBeenCalledTimes(1);
   });
 
   it('keeps an explicit project mutation off the default instance if the project is unavailable', async () => {

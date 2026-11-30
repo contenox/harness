@@ -319,8 +319,8 @@ async function startDefaultInstance() {
 // Returns { ok, key, prefix } for a project folder, starting its runtime if needed (concurrent calls share one start).
 async function ensureProjectRuntime(target) {
   if (process.env.CONTENOX_DEV_URL) {
-    // Dev mode (dev.mjs) runs a single runtime itself; there is no supervisor, so this reports an error.
-    return { ok: false, error: 'Project runtimes are not available in dev mode.' };
+    // dev.mjs serves every workspace from the same origin.
+    return { ok: true, key: '', prefix: '' };
   }
   if (isQuitting()) return { ok: false, error: 'Contenox is quitting.' };
   const check = validateWorkspace(target);

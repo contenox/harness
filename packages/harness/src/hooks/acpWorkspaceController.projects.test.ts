@@ -42,7 +42,10 @@ class MockTransport implements Transport {
 
 const tick = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 
-function setup(listed: unknown[] = []) {
+function setup(
+  listed: unknown[] = [],
+  resolveProject = async (cwd: string) => (cwd.startsWith('/proj/a') ? '/proj/a' : ''),
+) {
   const transports: MockTransport[] = [];
   let ws: AcpWorkspaceState = initialAcpWorkspaceState;
   let sessions: AcpSessionsState = initialAcpSessionsState;
@@ -55,7 +58,7 @@ function setup(listed: unknown[] = []) {
         transports.push(t);
         return t;
       },
-      resolveProject: async cwd => (cwd.startsWith('/proj/a') ? '/proj/a' : ''),
+      resolveProject,
       cwd: '/work',
     },
     a => {
@@ -132,6 +135,27 @@ describe('acpWorkspaceController: per-project connections', () => {
     expect(h.transports[0].requests('session/load')).toHaveLength(0);
     h.controller.dispose();
     h.stop();
+  });
+
+  it('does not load a known project session on the default runtime when its lookup fails', async () => {
+    let available = false;
+    const h = setup([{ sessionId: 'old', cwd: '/proj/a/sub' }], async () => {
+      if (!available) throw new Error('workspace inventory unavailable');
+      return '/proj/a';
+    });
+    try {
+      await h.controller.connect();
+      await h.controller.openSessionTab('old');
+      expect(h.transports[0].requests('session/load')).toEqual([]);
+      available = true;
+      await h.controller.openSessionTab('old');
+      expect(h.transports[1].requests('session/load').map(req => req.params)).toEqual([
+        expect.objectContaining({ sessionId: 'old', cwd: '/proj/a/sub' }),
+      ]);
+    } finally {
+      h.stop();
+      h.controller.dispose();
+    }
   });
 
   it('closes an idle project connection once its last session is closed', async () => {

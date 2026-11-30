@@ -63,6 +63,11 @@ export function contentUrl(path: string, root: string): string {
   return `/api/files/content?${params.toString()}`;
 }
 
+function cancelListings(requests: Map<string, AbortController | null>) {
+  for (const request of requests.values()) request?.abort();
+  requests.clear();
+}
+
 export function useWorkspaceFiles(
   root: string | null,
   hitlPolicyName?: string | null,
@@ -70,10 +75,18 @@ export function useWorkspaceFiles(
   const [cache, setCache] = useState<DirCache>({});
   const [loading, setLoading] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
+  const [listedRoot, setListedRoot] = useState(root);
+  if (root !== listedRoot) {
+    setListedRoot(root);
+    setCache({});
+    setLoading({});
+    setError(null);
+  }
   const [agentView, setAgentView] = useState(false);
   const rootRef = useRef(root);
   rootRef.current = root;
-  const requestedRef = useRef<Set<string>>(new Set());
+  // A null entry marks a successful listing. Failed listings can be requested again.
+  const requestedRef = useRef(new Map<string, AbortController | null>());
   const cacheRef = useRef(cache);
   cacheRef.current = cache;
 
@@ -100,12 +113,17 @@ export function useWorkspaceFiles(
 
   const load = useCallback(
     async (dir: string) => {
-      if (!root) return;
-      requestedRef.current.add(dir);
+      if (!root || rootRef.current !== root) return;
+      requestedRef.current.get(dir)?.abort();
+      const request = new AbortController();
+      requestedRef.current.set(dir, request);
+      const isCurrent = () => rootRef.current === root && requestedRef.current.get(dir) === request;
       setLoading(prev => ({ ...prev, [dir]: true }));
       try {
-        const entries = await cwdApiFetch<FilesListEntry[]>(root, filesUrl(dir, root));
-        if (rootRef.current !== root) return;
+        const entries = await cwdApiFetch<FilesListEntry[]>(root, filesUrl(dir, root), {
+          signal: request.signal,
+        });
+        if (!isCurrent()) return;
         const mapped: WorkspaceEntry[] = entries.map(e => ({
           path: e.path,
           name: e.name,
@@ -113,22 +131,21 @@ export function useWorkspaceFiles(
         }));
         setCache(prev => ({ ...prev, [dir]: mapped }));
         setError(null);
+        requestedRef.current.set(dir, null);
       } catch (err) {
-        if (rootRef.current !== root) return;
+        if (!isCurrent()) return;
+        requestedRef.current.delete(dir);
         setError(err instanceof Error ? err.message : String(err));
-      } finally {
-        if (rootRef.current === root) setLoading(prev => ({ ...prev, [dir]: false }));
       }
+      setLoading(prev => ({ ...prev, [dir]: false }));
     },
     [root],
   );
 
   useEffect(() => {
-    requestedRef.current = new Set();
-    setCache({});
-    setLoading({});
-    setError(null);
+    const requests = requestedRef.current;
     if (root) void load(ROOT_DIR);
+    return () => cancelListings(requests);
   }, [root, load]);
 
   const ensureLoaded = useCallback(
@@ -177,8 +194,12 @@ export function useWorkspaceFiles(
         }
         if (change.drop.length > 0) {
           for (const path of change.drop) {
-            for (const key of [...requestedRef.current]) {
-              if (key === path || key.startsWith(`${path}/`)) requestedRef.current.delete(key);
+            for (const key of requestedRef.current.keys()) {
+              if (key === path || key.startsWith(`${path}/`)) {
+                requestedRef.current.get(key)?.abort();
+                requestedRef.current.delete(key);
+                setLoading(prev => ({ ...prev, [key]: false }));
+              }
             }
           }
           setCache(prev => dropDirs(prev, change.drop));
@@ -200,7 +221,7 @@ export function useWorkspaceFiles(
   );
 
   const refresh = useCallback(() => {
-    requestedRef.current = new Set();
+    cancelListings(requestedRef.current);
     setCache({});
     setLoading({});
     setError(null);
