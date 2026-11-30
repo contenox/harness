@@ -74,8 +74,9 @@ test('workspace menu connects its remote and posts the editable review for the d
   await page.goto('/#/connectors');
   await page.getByTitle(path.basename(root), { exact: true }).first().click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'GitHub repository…' }).click();
-  await page.getByRole('combobox', { name: 'Access' }).selectOption('cli');
-  await page.getByRole('button', { name: 'Connect Repository', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Connect a GitHub repository' });
+  await dialog.getByLabel('Connect using').selectOption('cli');
+  await dialog.getByRole('button', { name: 'Connect Repository' }).click();
   await page.getByRole('button', { name: 'Fix arithmetic', exact: true }).click();
   await expect(page.getByText('return a-b', { exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'Review comments' }).click();

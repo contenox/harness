@@ -45,6 +45,13 @@ export interface ResultPage<T> {
   nextCursor?: string;
 }
 
+export function repositoryState(root: string) {
+  return {
+    queryKey: ['github-state', root],
+    queryFn: () => repositoryApi<State>(root),
+  };
+}
+
 export function repositoryApi<T>(
   root: string,
   view = '',

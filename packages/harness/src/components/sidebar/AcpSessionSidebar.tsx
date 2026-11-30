@@ -7,6 +7,7 @@ import { useWorkspaceRoots } from '../../hooks/useWorkspaceRoots';
 import type { WorkspaceRoot } from '../../lib/types';
 import { permissionsPath } from '../../pages/admin/permissions/usePermissionScope';
 import { mostRecentProjectRoot } from '../../pages/chat/lib/workspaceRoot';
+import { RepositoryDialog } from '../../pages/github/RepositoryDialog';
 import { NewProjectDialog } from '../workspace/NewProjectDialog';
 import { RenameProjectDialog } from '../workspace/RenameProjectDialog';
 import { useCollapsedGroups } from './collapsedGroups';
@@ -35,6 +36,7 @@ export function AcpSessionSidebar({ setIsOpen }: { setIsOpen: (open: boolean) =>
   const closeSidebar = useCallback(() => closeOnMobile(setIsOpen), [setIsOpen]);
   const { openSessionIn } = useProjectActions(closeSidebar);
 
+  const [repositoryRoot, setRepositoryRoot] = useState<string | null>(null);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [renaming, setRenaming] = useState<WorkspaceRoot | null>(null);
 
@@ -77,10 +79,7 @@ export function AcpSessionSidebar({ setIsOpen }: { setIsOpen: (open: boolean) =>
           setNewProjectOpen(true);
         }}
         onNewSessionIn={openSessionIn}
-        onRepository={root => {
-          navigate('/github?' + new URLSearchParams({ root }));
-          closeSidebar();
-        }}
+        onRepository={setRepositoryRoot}
         onOpenPermissions={path => {
           navigate(permissionsPath(undefined, path));
           closeSidebar();
@@ -91,6 +90,18 @@ export function AcpSessionSidebar({ setIsOpen }: { setIsOpen: (open: boolean) =>
       />
       <SidebarFooterNav onNavigate={closeSidebar} />
 
+      {repositoryRoot && (
+        <RepositoryDialog
+          key={repositoryRoot}
+          root={repositoryRoot}
+          onClose={() => setRepositoryRoot(null)}
+          onReady={() => {
+            navigate('/github?' + new URLSearchParams({ root: repositoryRoot }));
+            setRepositoryRoot(null);
+            closeSidebar();
+          }}
+        />
+      )}
       <NewProjectDialog
         open={newProjectOpen}
         agent={pendingAgent}

@@ -1,14 +1,11 @@
 import {
   Button,
   Container,
-  Form,
-  FormField,
   InlineNotice,
   P,
   Page,
   ScreenBody,
   ScreenHeader,
-  Select,
   SettingsGroup,
   SettingsRow,
   Spinner,
@@ -23,13 +20,13 @@ import { CursorPager } from '../admin/events/CursorPager';
 import { useCursorPages } from '../admin/events/useCursorPages';
 import { PullReview } from './PullReview';
 import {
-  jsonRequest,
   repositoryApi,
+  repositoryState,
   type Binding,
   type Pull,
   type ResultPage,
-  type State,
 } from './repository';
+import { RepositoryDialog } from './RepositoryDialog';
 
 function PullList({
   root,
@@ -90,22 +87,11 @@ function WorkspaceRepository({ root }: { root: string }) {
   const { t } = useTranslation();
   const cache = useQueryClient();
   const [params, setParams] = useSearchParams();
-  const [remote, setRemote] = useState('');
-  const [credential, setCredential] = useState('public');
-  const query = useQuery({
-    queryKey: ['github-state', root],
-    queryFn: () => repositoryApi<State>(root),
-    enabled: !!root,
-  });
+  const [setupOpen, setSetupOpen] = useState(false);
+  const query = useQuery({ ...repositoryState(root), enabled: !!root });
   const binding = query.data?.binding;
-  const remotes = query.data?.remotes ?? [];
-  const selected = remotes.find(r => r.name === remote) ?? remotes[0];
-  const change = useMutation({
-    mutationFn: async (disconnect: boolean) => {
-      if (disconnect) return repositoryApi(root, '', {}, { method: 'DELETE' });
-      if (!selected) throw new Error(t('repoReview.noRemote'));
-      return repositoryApi(root, '', {}, jsonRequest('PUT', { ...selected, credential }));
-    },
+  const disconnect = useMutation({
+    mutationFn: () => repositoryApi(root, '', {}, { method: 'DELETE' }),
     onSuccess: async () => {
       setParams({ root });
       await cache.invalidateQueries({ queryKey: ['github-state', root] });
@@ -118,68 +104,38 @@ function WorkspaceRepository({ root }: { root: string }) {
         <ScreenBody width="narrow" padded={false}>
           {(!binding || !number) && (
             <ScreenHeader
-              title={binding?.repo ?? t('repoReview.connectTitle')}
+              title={binding?.repo ?? t('github.tabs.pull_requests')}
               subtitle={folderBasename(root)}
               actions={
                 binding && (
                   <Button
                     variant="ghost"
                     size="sm"
-                    disabled={change.isPending}
-                    onClick={() => change.mutate(true)}>
+                    disabled={disconnect.isPending}
+                    onClick={() => disconnect.mutate()}>
                     {t('repoReview.disconnect')}
                   </Button>
                 )
               }
             />
           )}
-          {(!root || query.error || change.error) && (
+          {(!root || query.error || disconnect.error) && (
             <InlineNotice variant="error" role="alert">
-              {query.error?.message ?? change.error?.message ?? t('repoReview.selectWorkspace')}
+              {query.error?.message ?? disconnect.error?.message ?? t('repoReview.selectWorkspace')}
             </InlineNotice>
           )}
           {root && query.isPending && <Spinner size="sm" />}
           {query.data && !binding && (
-            <>
-              <P variant="muted">
-                {t(remotes.length ? 'repoReview.attachHint' : 'repoReview.noRemote')}
-              </P>
-              {selected && (
-                <Form
-                  variant="surface"
-                  onSubmit={e => {
-                    e.preventDefault();
-                    change.mutate(false);
-                  }}
-                  actions={
-                    <Button variant="primary" type="submit" disabled={change.isPending}>
-                      {t('github.connect_action')}
-                    </Button>
-                  }>
-                  <FormField label={t('repoReview.remote')}>
-                    <Select
-                      value={selected.name}
-                      onChange={e => setRemote(e.target.value)}
-                      options={remotes.map(r => ({
-                        value: r.name,
-                        label: r.name + ' · ' + r.repo,
-                      }))}
-                    />
-                  </FormField>
-                  <FormField label={t('repoReview.credential')}>
-                    <Select
-                      value={credential}
-                      onChange={e => setCredential(e.target.value)}
-                      options={[
-                        { value: 'public', label: t('repoReview.public') },
-                        { value: 'cli', label: t('repoReview.cli') },
-                        { value: 'env', label: t('repoReview.env') },
-                      ]}
-                    />
-                  </FormField>
-                </Form>
-              )}
-            </>
+            <div>
+              <Button onClick={() => setSetupOpen(true)}>{t('github.connect_action')}</Button>
+            </div>
+          )}
+          {setupOpen && (
+            <RepositoryDialog
+              root={root}
+              onClose={() => setSetupOpen(false)}
+              onReady={() => setSetupOpen(false)}
+            />
           )}
           {binding &&
             (number > 0 ? (
