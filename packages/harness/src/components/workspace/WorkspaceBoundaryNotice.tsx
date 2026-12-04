@@ -19,7 +19,7 @@ export function WorkspaceBoundaryNotice({ message, roots, onRetry }: WorkspaceBo
 
   if (!refused) {
     return (
-      <InlineNotice variant="error" className="mb-2">
+      <InlineNotice variant="error" role="alert" className="mb-2">
         <div className="flex flex-col gap-2">
           <p
             className="max-h-40 overflow-y-auto text-xs [overflow-wrap:anywhere] break-words"
@@ -39,7 +39,7 @@ export function WorkspaceBoundaryNotice({ message, roots, onRetry }: WorkspaceBo
   const offending = extractRefusedRoot(message);
 
   return (
-    <InlineNotice variant="error" className="mb-2">
+    <InlineNotice variant="error" role="alert" className="mb-2">
       <div className="flex flex-col gap-2">
         <div>
           <p className="font-medium">{t('roots.out_of_bounds_title')}</p>
@@ -49,6 +49,10 @@ export function WorkspaceBoundaryNotice({ message, roots, onRetry }: WorkspaceBo
               : t('roots.out_of_bounds_body')}
           </p>
         </div>
+        <details className="text-xs [overflow-wrap:anywhere]">
+          <summary>{t('recovery.details')}</summary>
+          <p>{message}</p>
+        </details>
         {roots.length > 0 && (
           <div>
             <p className="text-xs font-medium">{t('roots.out_of_bounds_allowed_label')}</p>

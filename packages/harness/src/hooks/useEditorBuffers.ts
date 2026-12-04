@@ -25,7 +25,7 @@ export interface EditorApi {
   overwrite: (path: string) => Promise<boolean>;
   close: (path: string) => void;
   moved: (from: string, to: string) => void;
-  handleEvent: (event: WorkspaceEvent) => void;
+  handleEvent: (event: Pick<WorkspaceEvent, 'type' | 'subject' | 'data'>) => void;
 }
 
 export async function putFile(
@@ -241,7 +241,7 @@ export function useEditorBuffers(
   }, []);
 
   const handleEvent = useCallback(
-    (event: WorkspaceEvent) => {
+    (event: Pick<WorkspaceEvent, 'type' | 'subject' | 'data'>) => {
       for (const path of touchedPaths(event, Object.keys(ref.current))) {
         const existing = checks.current.get(path);
         if (existing) clearTimeout(existing);

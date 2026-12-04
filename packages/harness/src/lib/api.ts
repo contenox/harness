@@ -218,7 +218,8 @@ export const api = {
     return apiFetch<OperatorInboxItem[]>(`/api/operator-inbox${qs}`);
   },
 
-  getWorkspaceRoots: () => apiFetch<WorkspaceRootsResponse>('/api/workspace/roots'),
+  getWorkspaceRoots: () =>
+    apiFetch<WorkspaceRootsResponse>('/api/workspace/roots', { timeoutMs: 15_000 }),
   addWorkspaceRoot: (body: { path: string; name: string }) =>
     apiFetch<WorkspaceRootsResponse>('/api/workspace/roots', options('POST', body)),
   removeWorkspaceRoot: (path: string) =>

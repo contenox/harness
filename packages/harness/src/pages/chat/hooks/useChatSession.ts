@@ -58,6 +58,7 @@ export function overlayStagedValues(
 export function useChatSession(
   sessionId: string | null,
   onSessionCreated: (sessionId: string) => void,
+  active: boolean,
 ) {
   const navigate = useNavigate();
   const acp = useAcpWorkspace();
@@ -119,7 +120,7 @@ export function useChatSession(
         HITL_POLICY_CONFIG_ID,
       )
     : configOptionCurrentValue(session.configOptions, HITL_POLICY_CONFIG_ID);
-  const files = useWorkspaceFiles(workspaceRoot, currentHitlPolicy);
+  const files = useWorkspaceFiles(workspaceRoot, currentHitlPolicy, active);
 
   const paneKey =
     sessionId ?? (workspaceRoot ? EMPTY_SESSION_KEY + ':' + workspaceRoot : EMPTY_SESSION_KEY);

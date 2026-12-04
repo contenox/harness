@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import i18n from '../i18n';
 import { api } from './api';
-import { ApiError, apiFetch, type ApiFetchOptions } from './fetch';
+import { ApiError, apiFetch, describeRequestError, type ApiFetchOptions } from './fetch';
 import type { WorkspaceRoot } from './types';
 import { projectForCwd } from './workspaceRoots';
 
@@ -36,6 +37,28 @@ function normalizePrefix(prefix: string): string {
 }
 
 const prefixCache = new Map<string, Promise<string>>();
+// The desktop initializes its default runtime before showing the window. Project startup has
+// a 60-second readiness check; allow it to return its own diagnosis before the IPC deadline.
+const PROJECT_START_TIMEOUT_MS = 75_000;
+
+async function startProject(bridge: Bridge, path: string): Promise<string> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(i18n.t('tree.runtime_timeout', { path }))),
+      PROJECT_START_TIMEOUT_MS,
+    );
+  });
+  try {
+    const result = await Promise.race([bridge.ensureProjectRuntime(path), deadline]);
+    if (result.ok) return normalizePrefix(result.prefix);
+    throw new Error(
+      'The selected workspace is unavailable.' + (result.error ? ' ' + result.error : ''),
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
  * Starts (or reuses) the runtime of a project folder and returns its URL prefix. Returns ''
@@ -49,18 +72,10 @@ export function ensureProjectPrefix(path: string, opts?: { force?: boolean }): P
   if (opts?.force) prefixCache.delete(key);
   const cached = prefixCache.get(key);
   if (cached) return cached;
-  const pending = b
-    .ensureProjectRuntime(key)
-    .then(res => {
-      if (res.ok) return normalizePrefix(res.prefix);
-      throw new Error(
-        'The selected workspace is unavailable.' + (res.error ? ' ' + res.error : ''),
-      );
-    })
-    .catch(error => {
-      if (prefixCache.get(key) === pending) prefixCache.delete(key);
-      throw error;
-    });
+  const pending = startProject(b, key).catch(error => {
+    if (prefixCache.get(key) === pending) prefixCache.delete(key);
+    throw error;
+  });
   prefixCache.set(key, pending);
   return pending;
 }
@@ -110,7 +125,12 @@ export function invalidateKnownRoots(): void {
 
 async function loadRoots(): Promise<WorkspaceRoot[]> {
   if (rootsCache && Date.now() < rootsCache.expiresAt) return rootsCache.roots;
-  const roots = api.getWorkspaceRoots().then(response => response.roots ?? []);
+  const roots = api.getWorkspaceRoots().then(
+    response => response.roots ?? [],
+    error => {
+      throw new Error(i18n.t('tree.roots_failed', { reason: describeRequestError(error) }));
+    },
+  );
   const entry = { roots, expiresAt: Infinity };
   rootsCache = entry;
   try {

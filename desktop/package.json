@@ -15,7 +15,8 @@
     "package:store:local": "node scripts/package.mjs --store --local",
     "verify:package": "node scripts/verify-package.mjs",
     "checksums": "node scripts/package-checksums.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "test:browser": "electron scripts/verify-browser.mjs"
   },
   "devDependencies": {
     "electron": "42.11.18",

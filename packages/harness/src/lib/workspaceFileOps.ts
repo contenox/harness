@@ -1,8 +1,8 @@
 import { ROOT_DIR } from '../pages/chat/lib/workspaceTree';
-import { cwdRawFetch } from './projectRuntime';
+import { cwdApiFetch } from './projectRuntime';
 import { parentDir } from './workspaceEvents';
 
-export type FileOpResult = { ok: true } | { ok: false; status: number; message: string };
+export const FILE_REQUEST_TIMEOUT_MS = 15_000;
 
 async function call(
   root: string,
@@ -10,28 +10,14 @@ async function call(
   endpoint: string,
   query: Record<string, string>,
   body?: unknown,
-): Promise<FileOpResult> {
+): Promise<void> {
   const params = new URLSearchParams({ ...query, root });
-  let response: Response;
-  try {
-    response = await cwdRawFetch(root, `${endpoint}?${params.toString()}`, {
-      method,
-      credentials: 'same-origin',
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-  } catch (err) {
-    return { ok: false, status: 0, message: err instanceof Error ? err.message : String(err) };
-  }
-  if (response.ok) return { ok: true };
-  let message = `${method} failed (${response.status})`;
-  try {
-    const parsed = (await response.json()) as { error?: { message?: unknown } };
-    if (typeof parsed.error?.message === 'string') message = parsed.error.message;
-  } catch {
-    message = `${method} failed (${response.status})`;
-  }
-  return { ok: false, status: response.status, message };
+  await cwdApiFetch<void>(root, `${endpoint}?${params}`, {
+    method,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    timeoutMs: FILE_REQUEST_TIMEOUT_MS,
+    responseType: 'none',
+  });
 }
 
 export function joinPath(dir: string, name: string): string {

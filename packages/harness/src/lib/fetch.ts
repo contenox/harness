@@ -27,26 +27,34 @@ export class ApiError extends Error {
   }
 }
 
+export function describeRequestError(error: unknown): string {
+  if (error instanceof ApiError && error.status > 0) {
+    return error.message ? `HTTP ${error.status} · ${error.message}` : `HTTP ${error.status}`;
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
 export type ApiFetchOptions = RequestInit & {
   timeoutMs?: number | null;
+  responseType?: 'json' | 'none';
 };
 
 export async function apiFetch<T>(url: string, options?: ApiFetchOptions): Promise<T> {
-  const externalSignal = options?.signal ?? null;
+  const { responseType, timeoutMs = API_TIMEOUT, ...init } = options ?? {};
+  const externalSignal = init.signal;
   const controller = new AbortController();
 
-  const timeout = options?.timeoutMs === null ? null : (options?.timeoutMs ?? API_TIMEOUT);
   let timedOut = false;
   const timeoutId =
-    timeout !== null
+    timeoutMs !== null
       ? setTimeout(() => {
           timedOut = true;
           controller.abort();
-        }, timeout)
+        }, timeoutMs)
       : null;
 
   if (externalSignal) {
@@ -55,8 +63,8 @@ export async function apiFetch<T>(url: string, options?: ApiFetchOptions): Promi
   }
 
   try {
-    const headers = new Headers(options?.headers);
-    const isFormData = options?.body instanceof FormData;
+    const headers = new Headers(init.headers);
+    const isFormData = init.body instanceof FormData;
 
     if (!isFormData && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
@@ -66,23 +74,24 @@ export async function apiFetch<T>(url: string, options?: ApiFetchOptions): Promi
 
     const response = await fetch(new URL(url, API_BASE_URL).toString(), {
       credentials: 'same-origin',
-      ...options,
+      ...init,
       headers,
       signal: controller.signal,
     });
     if (!response.ok) {
-      let errorMessage = i18n.t('errors.unknown');
+      let errorMessage = response.statusText || i18n.t('errors.unknown');
       let errorDetails = null;
       const contentType = response.headers.get('Content-Type');
 
       try {
-        if (contentType?.includes('application/json')) {
-          const errorBody: unknown = await response.json();
+        const text = await response.text();
+        errorMessage = text || errorMessage;
+        if (text && contentType?.includes('json')) {
+          const errorBody: unknown = JSON.parse(text);
           const apiError = isRecord(errorBody) ? errorBody.error : undefined;
 
           if (isRecord(apiError)) {
-            errorMessage =
-              typeof apiError.message === 'string' ? apiError.message : i18n.t('errors.unknown');
+            if (typeof apiError.message === 'string') errorMessage = apiError.message;
             errorDetails = {
               type: apiError.type,
               code: apiError.code,
@@ -90,22 +99,25 @@ export async function apiFetch<T>(url: string, options?: ApiFetchOptions): Promi
               raw: errorBody,
             };
           } else {
-            errorMessage =
-              isRecord(errorBody) && typeof errorBody.message === 'string'
-                ? errorBody.message
-                : JSON.stringify(errorBody) || i18n.t('errors.unknown');
+            if (isRecord(errorBody) && typeof errorBody.message === 'string') {
+              errorMessage = errorBody.message;
+            } else if (typeof apiError === 'string') {
+              errorMessage = apiError;
+            }
             errorDetails = { raw: errorBody };
           }
-        } else {
-          errorMessage = await response.text();
         }
       } catch {
-        errorMessage = response.statusText || errorMessage;
+        // Keep the HTTP reason or the raw text if reading or decoding the error body failed.
       }
 
       throw new ApiError(errorMessage, response.status, errorDetails ?? undefined);
     }
 
+    if (responseType === 'none') {
+      await response.body?.cancel();
+      return undefined as T;
+    }
     try {
       return await response.json();
     } catch (error) {

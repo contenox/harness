@@ -87,6 +87,7 @@ export function eventsStreamUrl(root: string, since: number | null): string {
 
 export interface FollowOptions {
   root: string;
+  since?: number | null;
   signal: AbortSignal;
   onEvent: (event: WorkspaceEvent) => void;
   onConnected: (resumed: boolean) => void;
@@ -114,7 +115,7 @@ export async function followWorkspaceEvents(opts: FollowOptions): Promise<void> 
   const fetchImpl = opts.fetchImpl ?? ((url, init) => cwdRawFetch(opts.root, url, init));
   const retry = opts.retryMs ?? defaultRetry;
   const idleMs = opts.idleMs ?? 45000;
-  let cursor: number | null = null;
+  let cursor = opts.since ?? null;
   let connections = 0;
   let attempt = 0;
   while (!opts.signal.aborted) {

@@ -84,8 +84,10 @@ export async function startUiServer({ uiDir, resolveTarget, onActivity = () => {
     const target = options?.target;
     const origin = typeof target === "string" ? target : target?.href;
     if (origin) proxyReq.setHeader("origin", new URL(origin).origin);
-    // A render can run long after its request body has been sent.
-    if (request.method === 'POST' && request.url.split('?')[0] === '/api/workspace/media/render') {
+    // Both handlers outlive the incoming request body. Cancel them when the renderer disconnects.
+    const pathname = request.url.split('?')[0];
+    if ((request.method === 'POST' && pathname === '/api/workspace/media/render') ||
+        (request.method === 'GET' && pathname === '/api/workspace/events/stream')) {
       response.once('close', () => {
         if (!response.writableFinished) proxyReq.destroy();
       });

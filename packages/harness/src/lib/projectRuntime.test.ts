@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import i18n from '../i18n';
 
 vi.mock('./api', () => ({
   api: {
@@ -78,6 +79,37 @@ describe('projectRuntime', () => {
     installBridge(async () => ({ ok: true, key: 'k', prefix: '/rt/k' }));
     expect(await prefixForCwd('/proj/a/sub')).toBe('/rt/k');
     expect(await prefixForCwd('/other')).toBe('');
+  });
+
+  it('times out a stuck desktop startup without dispatching a late write and allows another attempt', async () => {
+    vi.useFakeTimers();
+    try {
+      let finish!: (result: Awaited<ReturnType<Ensure>>) => void;
+      const ensure = vi
+        .fn<Ensure>()
+        .mockImplementationOnce(
+          () =>
+            new Promise(resolve => {
+              finish = resolve;
+            }),
+        )
+        .mockResolvedValueOnce({ ok: true, key: 'k', prefix: '/rt/k' });
+      installBridge(ensure);
+      const request = vi.fn();
+      vi.stubGlobal('fetch', request);
+      const write = cwdApiFetch('/proj/a', '/api/files', { method: 'POST' });
+      const failed = expect(write).rejects.toThrow(
+        i18n.t('tree.runtime_timeout', { path: '/proj/a' }),
+      );
+      await vi.advanceTimersByTimeAsync(75_000);
+      await failed;
+      expect(await ensureProjectPrefix('/proj/a')).toBe('/rt/k');
+      finish({ ok: true, key: 'old', prefix: '/rt/old' });
+      expect(await ensureProjectPrefix('/proj/a')).toBe('/rt/k');
+      expect(request).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('recovers from a cold inventory failure without sending a file listing to the default runtime', async () => {

@@ -51,6 +51,9 @@ export const browserActions = [
   'navigate',
   'click',
   'type_text',
+  'fill',
+  'select_option',
+  'press_key',
   'tab_audio',
 ] as const;
 export const desktopBrowserSelector = '@desktop-browser';

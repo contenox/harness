@@ -4,6 +4,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { browserConnector, matchesBrowser, installationId } from './browserConnector.mjs';
+import { actOnControl, readPage } from './browserDocument.mjs';
 import { fileURLToPath } from 'node:url';
 
 const recorderPage = fileURLToPath(new URL('./browser-record.html', import.meta.url));
@@ -24,27 +25,25 @@ function browserDebugger(contents) {
 
 // Read the committed main document without waiting for images, ads or other
 // subresources. Electron's WebContents script helpers wait for the load event.
-async function readDocument(debug, { includeText = false, loaderId } = {}) {
+async function inDocument(debug, fn, values, loaderId) {
   const { frameTree } = await debug.sendCommand('Page.getFrameTree');
   if (loaderId && frameTree.frame.loaderId !== loaderId) throw new Error('Browser navigation was superseded.');
   const { executionContextId } = await debug.sendCommand('Page.createIsolatedWorld', {
     frameId: frameTree.frame.id, worldName: 'contenox-browser-reader',
   });
-  const { result, exceptionDetails } = await debug.sendCommand('Runtime.evaluate', {
-    contextId: executionContextId,
-    expression: `(async () => {
-      if (document.readyState === 'loading') {
-        await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once: true }));
-      }
-      const page = { url: location.href, title: document.title };
-      if (${includeText}) page.text = (document.body?.innerText || '').slice(0, 16000);
-      return page;
-    })()`,
+  const { result, exceptionDetails } = await debug.sendCommand('Runtime.callFunctionOn', {
+    executionContextId, functionDeclaration: fn.toString(), arguments: values.map(value => ({ value })),
     awaitPromise: true, returnByValue: true,
   });
-  if (exceptionDetails || !result.value) throw new Error('Browser document changed before it could be read.');
+  if (exceptionDetails) throw new Error(exceptionDetails.exception?.description?.split('\n')[0] || 'Browser document changed.');
   return result.value;
 }
+
+const keys = {
+  Tab: 9, Enter: 13, Escape: 27, Space: 32, Backspace: 8, Delete: 46,
+  ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40,
+  Home: 36, End: 35, PageUp: 33, PageDown: 34,
+};
 
 // Capture in a trusted, temporary renderer. Only that renderer is granted
 // the target tab's media stream. Closing either tab tears down the recorder.
@@ -199,7 +198,7 @@ export function createBrowserHost({ window, runtimeOrigin, protectedPorts, endpo
         const { errorText, isDownload, loaderId } = await debug.sendCommand('Page.navigate', { url });
         if (errorText) throw new Error(errorText);
         if (isDownload) throw new Error('The address returned a download instead of a page.');
-        return readDocument(debug, { loaderId });
+        return inDocument(debug, readPage, [], loaderId);
       }
       case 'back':
         if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
@@ -211,7 +210,7 @@ export function createBrowserHost({ window, runtimeOrigin, protectedPorts, endpo
         wc.reload();
         return state();
       case 'snapshot':
-        return readDocument(browserDebugger(wc), { includeText: true });
+        return inDocument(browserDebugger(wc), readPage, [randomBytes(4).toString('hex')]);
       case 'screenshot': {
         if (!wc.getURL() || wc.getURL() === 'about:blank') throw new Error('Open a page in Browser first.');
         // Request a fresh compositor frame even if the tab has never been shown.
@@ -230,10 +229,15 @@ export function createBrowserHost({ window, runtimeOrigin, protectedPorts, endpo
         }
       case 'click': {
         const { x, y } = args;
+        if (typeof args.ref === 'string') {
+          if (x !== undefined || y !== undefined) throw new Error('Use a control reference or coordinates.');
+          await inDocument(browserDebugger(wc), actOnControl, ['click', args.ref]);
+          return state();
+        }
         const { width, height } = entry.view.getBounds();
         const zoom = wc.getZoomFactor();
         const point = { x: Math.round(x * zoom), y: Math.round(y * zoom) };
-        if (![x, y].every((n) => Number.isInteger(n) && n >= 0) || point.x >= width || point.y >= height) {
+        if (![x, y].every(n => Number.isInteger(n) && n >= 0) || point.x >= width || point.y >= height) {
           throw new Error('Click coordinates must be inside the Browser viewport.');
         }
         wc.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...point });
@@ -244,6 +248,29 @@ export function createBrowserHost({ window, runtimeOrigin, protectedPorts, endpo
         if (typeof args.text !== 'string') throw new Error('Expected text.');
         await wc.insertText(args.text);
         return state();
+      case 'fill':
+      case 'select_option':
+        if (typeof args.ref !== 'string' || typeof args.value !== 'string') throw new Error('Expected a control reference and value.');
+        await inDocument(browserDebugger(wc), actOnControl, [name, args.ref, args.value]);
+        return state();
+      case 'press_key': {
+        const code = args.key === 'Shift+Tab' ? 'Tab' : args.key;
+        if (!Object.hasOwn(keys, code)) throw new Error('Unsupported key.');
+        const debug = browserDebugger(wc);
+        const key = code === 'Space' ? ' ' : code;
+        const input = { key, code, windowsVirtualKeyCode: keys[code], modifiers: args.key === 'Shift+Tab' ? 8 : 0 };
+        await debug.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+        try {
+          // Wait for the renderer to observe focus before routing the first key from chat.
+          if (!await inDocument(debug, () => document.hasFocus(), [])) throw new Error('Browser tab could not receive focus.');
+          await debug.sendCommand('Input.dispatchKeyEvent', { ...input, type: 'keyDown',
+            text: code === 'Space' ? ' ' : code === 'Enter' ? '\r' : undefined });
+          await debug.sendCommand('Input.dispatchKeyEvent', { ...input, type: 'keyUp' });
+        } finally {
+          await debug.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: false });
+        }
+        return state();
+      }
       default:
         throw new Error('Unknown Browser action.');
     }

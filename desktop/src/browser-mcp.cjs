@@ -39,11 +39,18 @@ function tool(name, description, inputSchema, readOnlyHint) {
     (input, { signal }) => call(name, input, signal));
 }
 tool('navigate', 'Open an HTTP or HTTPS URL in Browser.', { url: z.string() }, false);
-tool('snapshot', 'Read the address, title and visible text of the Browser tab.', {}, true);
+tool('snapshot', 'Read page text and labeled main-frame controls, including checked states and select options. Use control refs from the latest snapshot. Take another after navigation or when a control changes.', {}, true);
 tool('screenshot', 'Capture the current Browser viewport as an image, including while chat is open.', {}, true);
 tool('tab_audio', 'Record audio playing in the Browser tab as a WAV clip.', { seconds: z.number().int().min(1).max(10) }, true);
-tool('click', 'Click viewport CSS pixel coordinates.', { x: z.number().int().nonnegative(), y: z.number().int().nonnegative() }, false);
+const ref = z.string().min(1).describe('Control reference from the latest snapshot.');
+const coordinate = z.number().int().nonnegative().optional();
+tool('click', 'Click a control by ref, or supply both x and y viewport CSS pixel coordinates.', { ref: ref.optional(), x: coordinate, y: coordinate }, false);
 tool('type_text', 'Type into the focused field in the Browser tab.', { text: z.string() }, false);
+tool('fill', 'Replace the contents of an editable control. An empty value clears it. Use click for checkboxes and radio buttons.', { ref, value: z.string() }, false);
+tool('select_option', 'Choose a native dropdown option using the exact option value from snapshot.', { ref, value: z.string() }, false);
+tool('press_key', 'Send a key to the tab to move focus, operate the focused widget, submit a form or scroll the page.', {
+  key: z.enum(['Tab', 'Shift+Tab', 'Enter', 'Space', 'Escape', 'Backspace', 'Delete', 'ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']),
+}, false);
 
 server.connect(new StdioServerTransport()).catch(error => {
   console.error(error.message);

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import i18n from '../i18n';
+import { describeRequestError } from '../lib/fetch';
 import { cwdApiFetch } from '../lib/projectRuntime';
 import { dropDirs, followWorkspaceEvents, treeChangeFor } from '../lib/workspaceEvents';
+import { FILE_REQUEST_TIMEOUT_MS } from '../lib/workspaceFileOps';
 import type { WorkspaceFileRef } from '../pages/chat/lib/mentions';
 import {
   flattenFiles,
@@ -71,16 +74,17 @@ function cancelListings(requests: Map<string, AbortController | null>) {
 export function useWorkspaceFiles(
   root: string | null,
   hitlPolicyName?: string | null,
+  active = true,
 ): UseWorkspaceFilesResult {
   const [cache, setCache] = useState<DirCache>({});
   const [loading, setLoading] = useState<Record<string, boolean>>({});
-  const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [listedRoot, setListedRoot] = useState(root);
   if (root !== listedRoot) {
     setListedRoot(root);
     setCache({});
     setLoading({});
-    setError(null);
+    setErrors({});
   }
   const [agentView, setAgentView] = useState(false);
   const rootRef = useRef(root);
@@ -113,7 +117,7 @@ export function useWorkspaceFiles(
 
   const load = useCallback(
     async (dir: string) => {
-      if (!root || rootRef.current !== root) return;
+      if (!active || !root || rootRef.current !== root) return;
       requestedRef.current.get(dir)?.abort();
       const request = new AbortController();
       requestedRef.current.set(dir, request);
@@ -122,6 +126,7 @@ export function useWorkspaceFiles(
       try {
         const entries = await cwdApiFetch<FilesListEntry[]>(root, filesUrl(dir, root), {
           signal: request.signal,
+          timeoutMs: FILE_REQUEST_TIMEOUT_MS,
         });
         if (!isCurrent()) return;
         const mapped: WorkspaceEntry[] = entries.map(e => ({
@@ -130,23 +135,42 @@ export function useWorkspaceFiles(
           isDirectory: e.isDirectory,
         }));
         setCache(prev => ({ ...prev, [dir]: mapped }));
-        setError(null);
+        setErrors(prev => {
+          if (!(dir in prev)) return prev;
+          const next = { ...prev };
+          delete next[dir];
+          return next;
+        });
         requestedRef.current.set(dir, null);
       } catch (err) {
         if (!isCurrent()) return;
         requestedRef.current.delete(dir);
-        setError(err instanceof Error ? err.message : String(err));
+        setErrors(prev => ({
+          ...prev,
+          [dir]: i18n.t('tree.list_failed', {
+            path: dir || root,
+            reason: describeRequestError(err),
+          }),
+        }));
       }
       setLoading(prev => ({ ...prev, [dir]: false }));
     },
-    [root],
+    [root, active],
   );
 
   useEffect(() => {
     const requests = requestedRef.current;
-    if (root) void load(ROOT_DIR);
+    if (active && root) {
+      void load(ROOT_DIR);
+      for (const dir of Object.keys(cacheRef.current)) {
+        if (dir !== ROOT_DIR) void load(dir);
+      }
+      editorRef.current.handleEvent({ type: 'fs.rescan', subject: '' });
+    } else {
+      setLoading({});
+    }
     return () => cancelListings(requests);
-  }, [root, load]);
+  }, [active, root, load]);
 
   const ensureLoaded = useCallback(
     (dir: string) => {
@@ -159,9 +183,10 @@ export function useWorkspaceFiles(
   const tree = useTreeExpansion(root, cache, ensureLoaded);
   const treeRef = useRef(tree);
   treeRef.current = tree;
+  const lastEvent = useRef<{ root: string; nid: number } | null>(null);
 
   useEffect(() => {
-    if (!root) return;
+    if (!active || !root) return;
     const controller = new AbortController();
     const due = new Set<string>();
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -179,11 +204,18 @@ export function useWorkspaceFiles(
     };
     void followWorkspaceEvents({
       root,
+      since: lastEvent.current?.root === root ? lastEvent.current.nid : null,
       signal: controller.signal,
       onConnected: resumed => {
-        if (resumed) schedule(Object.keys(cacheRef.current));
+        if (controller.signal.aborted) return;
+        if (resumed) {
+          schedule(Object.keys(cacheRef.current));
+          editorRef.current.handleEvent({ type: 'fs.rescan', subject: '' });
+        }
       },
       onEvent: event => {
+        if (controller.signal.aborted) return;
+        if (typeof event.nid === 'number') lastEvent.current = { root, nid: event.nid };
         editorRef.current.handleEvent(event);
         treeRef.current.handleEvent(event);
         const change = treeChangeFor(event, cacheRef.current);
@@ -211,11 +243,11 @@ export function useWorkspaceFiles(
       controller.abort();
       if (timer) clearTimeout(timer);
     };
-  }, [root, load]);
+  }, [active, root, load]);
 
   const reloadDir = useCallback(
     (dir: string) => {
-      if (cacheRef.current[dir] !== undefined) void load(dir);
+      if (dir === ROOT_DIR || cacheRef.current[dir] !== undefined) void load(dir);
     },
     [load],
   );
@@ -224,7 +256,7 @@ export function useWorkspaceFiles(
     cancelListings(requestedRef.current);
     setCache({});
     setLoading({});
-    setError(null);
+    setErrors({});
     if (root) void load(ROOT_DIR);
   }, [root, load]);
 
@@ -236,7 +268,7 @@ export function useWorkspaceFiles(
     files,
     rootLoading: !!loading[ROOT_DIR],
     isLoading,
-    error,
+    error: errors[ROOT_DIR] ?? Object.values(errors)[0] ?? null,
     ensureLoaded,
     refresh,
     reloadDir,

@@ -61,7 +61,7 @@ describe('RootSelector', () => {
 });
 
 describe('WorkspaceBoundaryNotice', () => {
-  it('replaces the raw 422 with the designed refusal naming the allowed roots', () => {
+  it('explains the refused root and keeps the server response in the details', () => {
     const html = renderToStaticMarkup(
       createElement(WorkspaceBoundaryNotice, {
         message: 'unprocessable entity: workspace root "/etc" is not permitted',
@@ -73,7 +73,8 @@ describe('WorkspaceBoundaryNotice', () => {
     expect(html).toContain('/etc');
     expect(html).toContain('Allowed roots');
     expect(html).toContain('project');
-    expect(html).not.toContain('unprocessable entity');
+    expect(html).toContain('Technical details');
+    expect(html).toContain('unprocessable entity');
   });
 
   it('keeps the plain error notice for an unrelated failure', () => {

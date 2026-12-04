@@ -7,6 +7,7 @@ import { RootChip } from '../../../components/workspace/RootChip';
 import { WorkspaceBoundaryNotice } from '../../../components/workspace/WorkspaceBoundaryNotice';
 import type { UseWorkspaceFilesResult } from '../../../hooks/useWorkspaceFiles';
 import { useWorkspaceRoots } from '../../../hooks/useWorkspaceRoots';
+import { ApiError, describeRequestError } from '../../../lib/fetch';
 import { parentDir } from '../../../lib/workspaceEvents';
 import {
   createFile,
@@ -88,28 +89,36 @@ export function FileTreePanel({
     setOpError(null);
     const current: TreeOp = op;
     let target = '';
-    let result;
-    switch (current.kind) {
-      case 'newFile':
-        target = joinPath(current.dir, value ?? '');
-        result = await createFile(root, target);
-        break;
-      case 'newFolder':
-        target = joinPath(current.dir, value ?? '');
-        result = await createFolder(root, target);
-        break;
-      case 'rename':
-        target = value ?? current.path;
-        result = await movePath(root, current.path, target);
-        break;
-      case 'delete':
-        result = await deletePath(root, current.path, current.isDirectory);
-        break;
-    }
-    setBusy(false);
-    if (!result.ok) {
-      setOpError(result.status === 409 ? t('tree.exists', { name: target }) : result.message);
+    try {
+      switch (current.kind) {
+        case 'newFile':
+          target = joinPath(current.dir, value ?? '');
+          await createFile(root, target);
+          break;
+        case 'newFolder':
+          target = joinPath(current.dir, value ?? '');
+          await createFolder(root, target);
+          break;
+        case 'rename':
+          target = value ?? current.path;
+          await movePath(root, current.path, target);
+          break;
+        case 'delete':
+          target = current.path;
+          await deletePath(root, target, current.isDirectory);
+          break;
+      }
+    } catch (error) {
+      const uncertain = error instanceof ApiError && error.status === 0;
+      setOpError(
+        t(uncertain ? 'tree.change_unconfirmed' : 'tree.change_failed', {
+          path: target,
+          reason: describeRequestError(error),
+        }),
+      );
       return;
+    } finally {
+      setBusy(false);
     }
     setOp(null);
     switch (current.kind) {

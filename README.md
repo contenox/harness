@@ -40,7 +40,7 @@ Other sets ship beside it: **Ask always**, **Read only**, **Strict** (refuse wha
 * **Approval cards, not pop-ups.** When something needs you, a card shows the exact path or command, with **Allow** and **Deny**. The agent waits.
 * **Any provider.** Ollama (local or cloud), OpenAI, a ChatGPT subscription, Anthropic, Google Gemini and Vertex AI, DeepSeek, Alibaba Cloud Model Studio, Mistral, OpenRouter, AWS Bedrock and any vLLM or OpenAI-compatible endpoint. API keys live in your local database; the model named in a chat is the model that answers.
 * **Connectors.** Add MCP servers (local or remote) and OpenAPI services, switch single tools on or off, and choose which chats see them.
-* **Browser.** Choose **Connectors → Browser → Install** to open a browser inside Contenox. Select a workspace or make it available everywhere. Its MCP tools share the tab you see and can return screenshots and clips of the tab’s own audio (1–10 seconds). Chromium and the MCP server ship with the desktop app.
+* **Browser.** Choose **Connectors → Browser → Install** to open a browser inside Contenox. Select a workspace or make it available everywhere. Its MCP tools share the tab you see. An agent can read labeled controls with `snapshot`, replace field values with `fill`, choose dropdown values with `select_option`, and activate controls with `click` or `press_key`. For example, ask it to open a form, fill specific fields, and submit it. The `browser_research` permission profile allows these interactions. Screenshots, coordinate clicks, focused typing and clips of the tab’s audio (1–10 seconds) are also available. Chromium and the MCP server ship with the desktop app.
 * **Local images and video.** In **Local AI**, choose an installed Stable Diffusion image model or LTX video model and select **Verify and use model**. In a workspace chat, choose **Add → Images & video**. Generated PNGs and MP4s are saved in the workspace’s `Media/` folder.
 * **Other agents, same rules.** Claude Code can run inside Contenox; its edits go through the same approval cards.
 * **Your editor, same runtime.** The bundled `contenox-runtime` speaks the [Agent Client Protocol](https://agentclientprotocol.com) over stdio for Zed, JetBrains and AionUi.
@@ -121,6 +121,7 @@ You need **Node.js 22+** and npm.
 git clone https://github.com/contenox/harness
 cd harness
 npm run ci               # install, build, typecheck, lint, test
+npm --prefix desktop run test:browser  # exercise the desktop Browser and submit a local test form
 npm run runtime-fetch    # download and verify the pinned runtime
 npm run package-dir      # unpacked desktop app for this machine
 npm run package          # installers for this machine

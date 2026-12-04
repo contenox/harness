@@ -38,7 +38,7 @@ export const ChatSessionTab = memo(function ChatSessionTab({
   active = true,
   onSessionCreated,
 }: ChatSessionTabProps) {
-  const chat = useChatSession(sessionId, onSessionCreated);
+  const chat = useChatSession(sessionId, onSessionCreated, active);
   const appendQuote = useRef<((value: string) => void) | null>(null);
   const quote = useCallback((path: string, first: number, last: number, text: string) => {
     appendQuote.current?.(

@@ -102,14 +102,20 @@ function runtimeBinary() {
 
 async function waitForHealth(url, timeoutMs = READY_TIMEOUT_MS) {
   const deadline = Date.now() + timeoutMs;
+  let lastFailure = '';
   while (Date.now() < deadline) {
     try {
-      const response = await fetch(url);
+      const signal = AbortSignal.timeout(Math.max(1, Math.min(3000, deadline - Date.now())));
+      const response = await fetch(url, { signal });
+      await response.body?.cancel();
       if (response.ok) return;
-    } catch {}
+      lastFailure = `HTTP ${response.status} ${response.statusText}`.trim();
+    } catch (error) {
+      lastFailure = error.cause?.message || error.message;
+    }
     await new Promise(resolve => setTimeout(resolve, 200));
   }
-  throw new Error(`runtime did not become ready at ${url}`);
+  throw new Error(`runtime did not become ready at ${url}: ${lastFailure}`);
 }
 
 function logTail(maxLines = 20) {

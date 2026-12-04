@@ -136,6 +136,29 @@ test('cancelling a submitted media render closes the project runtime request', {
   }
 });
 
+test('closing a workspace event stream releases its project runtime connection', async () => {
+  const runtime = await listen((_request, response) => {
+    response.writeHead(200, { 'content-type': 'text/event-stream' });
+    response.write(': connected\n\n');
+  });
+  const ui = await startUiServer({ uiDir: os.tmpdir(), resolveTarget: () => runtime.origin });
+  try {
+    const closed = once(runtime.server, 'request').then(([, response]) =>
+      once(response, 'close', { signal: AbortSignal.timeout(3000) }));
+    const controller = new AbortController();
+    const response = await fetch(`http://127.0.0.1:${ui.port}/rt/project/api/workspace/events/stream?root=project`, {
+      signal: controller.signal,
+    });
+    assert.equal(response.status, 200);
+    controller.abort();
+    await closed;
+  } finally {
+    runtime.server.closeAllConnections();
+    runtime.server.close();
+    await ui.close();
+  }
+});
+
 test('an unknown project key answers 503 runtime_not_running', async () => {
   await withServer(async ({ ui }) => {
     const response = await fetch(`http://127.0.0.1:${ui.port}/rt/nope/api/whoami`);

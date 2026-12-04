@@ -10,6 +10,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { browserConnector } from '../src/browserConnector.mjs';
 import { createBrowserHost } from '../src/browser.mjs';
+import { createFormFixture } from './browser-form-fixture.mjs';
 
 app.setPath('userData', mkdtempSync(path.join(tmpdir(), 'contenox-browser-test-')));
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -26,7 +27,9 @@ async function run() {
   const config = browserConnector(id, endpointFile);
   let installed = true;
   let pendingImage;
-  const fixture = http.createServer((req, res) => {
+  const form = createFormFixture();
+  const fixture = http.createServer(async (req, res) => {
+    if (await form.handle(req, res)) return;
     if (req.url === '/api/mcp-servers/by-name/browser') {
       res
         .writeHead(installed ? 200 : 404)
@@ -109,6 +112,7 @@ async function run() {
     const declared = (await request('tools/list', {})).tools;
     assert.deepEqual(Object.fromEntries(declared.map(t => [t.name, t.annotations.readOnlyHint])), {
       navigate: false, snapshot: true, screenshot: true, click: false, type_text: false, tab_audio: true,
+      fill: false, select_option: false, press_key: false,
     });
     assert.ok(!(await call('navigate', { url: origin })).isError);
     await checkScreenshot(); // MCP created this tab while chat was open.
@@ -129,6 +133,9 @@ async function run() {
     host.layout(id, { x: 5000, y: 0, width: 640, height: 400 });
     assert.equal(win.contentView.children[0].getBounds().width, 640);
     host.layout(id, null); // Return to chat; capture the same tab through MCP.
+    await guest.executeJavaScript("document.activeElement.blur(); document.addEventListener('pointerdown', e => { window.hiddenClick = [e.target.tagName, e.isTrusted] }, { once: true })");
+    assert.ok(!(await call('click', { x: 43, y: 40 })).isError);
+    assert.deepEqual(await guest.executeJavaScript('window.hiddenClick'), ['INPUT', true], 'a coordinate click reaches the parked zoomed tab');
     assert.ok(!(await call('navigate', { url: origin + '/second' })).isError);
     await checkScreenshot('red');
     const readableUrl = origin + '/readable';
@@ -142,6 +149,48 @@ async function run() {
     const fragment = await call('navigate', { url: readableUrl + '#price' });
     assert.equal(JSON.parse(fragment.content[0].text).url, readableUrl + '#price');
     assert.ok((await call('navigate', { url: 'file:///invalid' })).isError);
+    async function perform(name, args) {
+      const result = await call(name, args);
+      assert.ok(!result.isError, name + ': ' + result.content[0]?.text);
+      return JSON.parse(result.content[0].text);
+    }
+    await perform('navigate', { url: origin + '/form' });
+    const formPage = await perform('snapshot');
+    const ref = name => {
+      const control = formPage.controls.find(c => c.name === name);
+      assert.ok(control, 'Missing control ' + name);
+      return control.ref;
+    };
+    assert.ok((await call('fill', { ref: ref('Locked'), value: 'changed' })).isError);
+    assert.ok((await call('fill', { ref: ref('Disabled'), value: 'changed' })).isError);
+    await perform('click', { ref: ref('Replace control') });
+    assert.ok((await call('click', { ref: ref('Replace control') })).isError);
+    await perform('fill', { ref: ref('Attendee'), value: 'Renée Park' });
+    await perform('fill', { ref: ref('Notes'), value: '' });
+    await perform('click', { ref: ref('Notes') });
+    await perform('type_text', { text: 'Bring notes' });
+    const dropdown = formPage.controls.find(c => c.name === 'Session');
+    assert.ok(dropdown.options.find(o => o.label === 'Morning').disabled);
+    assert.ok((await call('select_option', { ref: dropdown.ref, value: 'am' })).isError);
+    await perform('select_option', { ref: dropdown.ref, value: dropdown.options.find(o => o.label === 'Afternoon').value });
+    await perform('click', { ref: ref('Remote') });
+    await perform('press_key', { key: 'Tab' });
+    await perform('press_key', { key: 'Space' });
+    const updated = await perform('snapshot');
+    assert.ok(updated.controls.find(c => c.name === 'Send reminder').checked);
+    assert.match(updated.text, /Notes length 11 Session pm/);
+    assert.ok((await call('click', { ref: ref('Register') })).isError, 'previous snapshot must expire');
+    await perform('click', { ref: updated.controls.find(c => c.name === 'Register').ref });
+    // Click dispatch can return before the submission commits its new document.
+    let submitted;
+    for (let n = 0; n < 50; n++) {
+      const result = await call('snapshot');
+      if (!result.isError && (submitted = JSON.parse(result.content[0].text)).title === 'Registered') break;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.equal(form.submissions.length, 1);
+    assert.deepEqual(form.submissions[0].fields, { attendee: 'Renée Park', notes: 'Bring notes', session: 'pm', format: 'remote', reminder: 'yes' });
+    assert.equal(submitted.text, 'Registration receipt ' + form.submissions[0].receipt);
     assert.ok(!(await call('navigate', { url: origin + '/second' })).isError);
     async function checkAudio() {
       const clip = (await call('tab_audio', { seconds: 2 })).content[0];
@@ -167,7 +216,7 @@ async function run() {
     await checkAudio(); // The new tab has never been displayed or captured.
     installed = false;
     assert.ok((await call('screenshot')).isError);
-    console.log('Browser MCP passed navigation, redirects, reading and capturing a still-loading page, input, layout, 440 Hz tab audio, close, reopen and uninstall.');
+    console.log('Browser MCP passed navigation, redirects, snapshot refs, form entry and submission, keyboard, stale controls, screenshot, layout, tab audio, close, reopen and uninstall.');
   } catch (error) {
     console.error(error);
     process.exitCode = 1;

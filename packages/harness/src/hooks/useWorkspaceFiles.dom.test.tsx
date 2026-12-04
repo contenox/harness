@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../i18n';
 import { resetProjectRuntimeCaches } from '../lib/projectRuntime';
+import { FILE_REQUEST_TIMEOUT_MS } from '../lib/workspaceFileOps';
 import { ROOT_DIR } from '../pages/chat/lib/workspaceTree';
 import { installFakeDom } from '../test/fakeDom';
 import { useWorkspaceFiles } from './useWorkspaceFiles';
@@ -14,8 +15,16 @@ vi.mock('../lib/api', () => ({
 
 type Files = ReturnType<typeof useWorkspaceFiles>;
 
-function Tree({ cwd, onCommit }: { cwd: string | null; onCommit: (files: Files) => void }) {
-  const files = useWorkspaceFiles(cwd);
+function Tree({
+  cwd,
+  onCommit,
+  active = true,
+}: {
+  cwd: string | null;
+  onCommit: (files: Files) => void;
+  active?: boolean;
+}) {
+  const files = useWorkspaceFiles(cwd, null, active);
   useLayoutEffect(() => onCommit(files), [files, onCommit]);
   return (
     files.error ??
@@ -135,8 +144,10 @@ describe('restored workspace tree', () => {
     try {
       await render(project);
       expect(dom.container.textContent).toBe('Loading');
-      await act(async () => vi.advanceTimersByTimeAsync(180_000).then(() => {}));
-      expect(dom.container.textContent).toBe(i18n.t('errors.timeout'));
+      await act(async () => vi.advanceTimersByTimeAsync(FILE_REQUEST_TIMEOUT_MS));
+      expect(dom.container.textContent).toBe(
+        i18n.t('tree.list_failed', { path: project, reason: i18n.t('errors.timeout') }),
+      );
     } finally {
       await act(async () => body.error(new Error('end of test')));
     }
@@ -173,6 +184,60 @@ describe('restored workspace tree', () => {
     ]);
     expect(files.cache.src?.map(entry => entry.path)).toEqual(['src/recovered.ts']);
     expect(files.error).toBeNull();
+  });
+
+  it('keeps the failed root and HTTP reason visible when another directory loads successfully', async () => {
+    list
+      .mockResolvedValueOnce(new Response('runtime is restarting', { status: 503 }))
+      .mockResolvedValueOnce(listing('src/file.ts'))
+      .mockResolvedValueOnce(listing('back.txt'));
+    await render(project);
+    await act(async () => files.ensureLoaded('src'));
+    expect(dom.container.textContent).toContain(project);
+    expect(dom.container.textContent).toContain('HTTP 503 · runtime is restarting');
+    await act(async () => files.reloadDir(ROOT_DIR));
+    expect(dom.container.textContent).toBe('back.txt');
+  });
+
+  it('keeps only the visible chat subscribed and resumes its cursor when returning to it', async () => {
+    list.mockImplementation(async () => listing('visible.txt'));
+    const fetchListing = globalThis.fetch;
+    const streams: { url: URL; signal: AbortSignal }[] = [];
+    vi.stubGlobal('fetch', (input: string, init: RequestInit) => {
+      const url = new URL(input, 'http://localhost');
+      if (!url.pathname.endsWith('/events/stream')) return fetchListing(input, init);
+      const signal = init.signal!;
+      streams.push({ url, signal });
+      return Promise.resolve(
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(
+                new TextEncoder().encode(
+                  'data: {"nid":17,"type":"fs.modified","subject":"visible.txt"}\n\n',
+                ),
+              );
+              signal.addEventListener('abort', () => controller.close(), { once: true });
+            },
+          }),
+        ),
+      );
+    });
+    const select = (index: number) =>
+      act(async () =>
+        root.render(
+          Array.from({ length: 7 }, (_, tab) => (
+            <Tree key={tab} cwd={project} active={tab === index} onCommit={() => {}} />
+          )),
+        ),
+      );
+    for (const index of [0, 1, 2, 3, 4, 5, 6, 0]) {
+      await select(index);
+      expect(streams.filter(stream => !stream.signal.aborted)).toHaveLength(1);
+    }
+    expect(list).toHaveBeenCalledTimes(8);
+    expect(streams).toHaveLength(8);
+    expect(streams.at(-1)?.url.searchParams.get('since')).toBe('17');
   });
 
   it('coalesces repeated requests for a folder while its first listing is pending', async () => {
