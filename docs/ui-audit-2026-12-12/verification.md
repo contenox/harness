@@ -2,15 +2,19 @@
 
 This page tracks work after the [12 December audit](README.md). The audit and its screenshots describe the earlier build. The [updated guidelines](../CONTENOX_UI_GUIDELINES.md) include design targets that still need implementation.
 
-## Release decision
+## Harness 1.0.30
 
-Hold the release. The checks below use the working tree of the harness and a locally built runtime. [The runtime lock](../../runtime.lock.json) still points to `v1.0.0-rc.19`. The Stop fix and precise text ranges require the runtime changes. Repeat the checks against a packaged build containing both sets of changes before promoting it.
+The original release hold covered draft loss, pending approvals after Stop, and a mismatch between the editor and its bundled runtime. The Stop fix and precise text ranges require [Runtime v1.0.0-rc.20](https://github.com/contenox/runtime/commit/2ba24ab98148bf680a8c3ef587689e8d4b2202b6). See the [runtime lock](../../runtime.lock.json) and [runtime CI results](https://github.com/contenox/runtime/actions/runs/48969437558).
+
+The Windows candidate cleared those checks. The published runtime manifest matched the GitHub build attestation and source commit. The executable inside the unpacked application matched the manifest. The packaged runtime passed schedule, workspace search, autocomplete and rewrite API checks. A fresh desktop profile passed Browser installation, navigation, chat docking, shortcuts, quit protection, save, reload and discard. The 44 functional and workbench scenarios also passed when repeated against the published runtime.
 
 ## Results on Windows
 
-The harness and shared UI production builds and TypeScript checks passed. Lint passed on the changed harness source. The test runs passed 1,363 harness tests and 2,074 UI tests including Storybook interactions. Two Chromium runs passed 21 and 23 scenarios, covering 44 distinct scenarios. The tests used disposable local runtimes, scripted model responses and connector fixtures. Four live-provider cases were skipped.
+Production builds, TypeScript and lint passed. The test runs passed 1,363 harness tests, 2,074 shared UI tests including Storybook interactions and 47 ACP client tests. The desktop suite passed 40 tests and skipped a Windows symlink test that requires elevated privileges.
 
-All five targeted runtime packages passed. The development desktop check passed with an isolated profile. The desktop unit suite passed 40 tests and skipped one Windows symlink test that requires elevated privileges.
+Chromium passed 67 scenarios with disposable profiles, scripted model responses and connector fixtures. These included 16 visual scenarios compared against fresh captures of this candidate. The existing screenshots were preserved. Four live-provider cases were skipped. The Browser connector passed its native navigation, form, screenshot, draft rendering and preview isolation tests.
+
+The Go unit, vet, CLI help and local inference checks passed. The API suite passed 119 tests with one skip. Workspace indexing tests passed on SQLite and a disposable PostgreSQL 17 instance. Live Bedrock calls from earlier development runs were not repeated for this candidate.
 
 ## Workbench changes
 
@@ -41,6 +45,8 @@ From the runtime checkout, create `.build/verification` and build with `go build
 - Run `go test ./runtime/workspacereplace ./runtime/internal/localfileapi ./runtime/nativeturn ./runtime/hitlservice ./runtime/acpsvc` in the runtime checkout.
 - In `packages/ui`, run `npm run build`, `npm run typecheck` and `npm test`. In `packages/harness`, run `npm run typecheck` and `npm test`. In `desktop`, run `npm test`.
 - In `packages/harness`, use Bash to run `bash e2e/run.sh approval-stop workbench-layout workbench-lifecycle writing-workspace connector-catalog`. Each run builds the UI unless `HARNESS_SKIP_BUILD` is set. Use a fresh run for `bash e2e/run.sh tests/functional.e2e.ts workspace-search`.
+- Use a separate run for `bash e2e/run.sh connection-renewal context-window github-review local-model-inventory subscriptions`. The visual suite is `bash e2e/run.sh tests/screens.e2e.ts tests/product.e2e.ts`. Review captures when comparing different versions or platforms.
+- Run `npm run package-dir` at the repository root to stage and verify the pinned build. For the native check below, set `CONTENOX_PACKAGED_EXECUTABLE` to the absolute path of the unpacked application, such as `desktop/dist/win-unpacked/Contenox.exe` on Windows. The test then checks the app version and uses its bundled runtime.
 - With both the desktop dependencies and the built UI available, run `node e2e/desktop-drafts.mjs` from `packages/harness`. This starts the desktop application in an isolated home, installs Browser there, verifies the live page with a loopback server and exercises native quit, save and discard. The test removes its temporary profile. Set `CONTENOX_WORKBENCH_SHOTS` to an existing output folder to save a capture of the desktop test window.
 
 [Canvas and layout tests](../../packages/harness/e2e/tests/workbench-layout.e2e.ts) · [Navigation and search tests](../../packages/harness/e2e/tests/workbench-lifecycle.e2e.ts) · [Stop and Inbox test](../../packages/harness/e2e/tests/approval-stop.e2e.ts) · [Native desktop check](../../packages/harness/e2e/desktop-drafts.mjs)
