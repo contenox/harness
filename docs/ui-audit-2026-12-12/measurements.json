@@ -1,0 +1,224 @@
+{
+  "scope": "Windows · 2026-12-12 · disposable SQLite workspace · scripted responses · browser unless noted",
+  "browser_round_trips": [
+    {
+      "dest": "Settings",
+      "actual": "# Launch plan",
+      "file": "# Launch plan\n\nSend the next update on Friday.\n"
+    },
+    {
+      "dest": "Backends",
+      "actual": "# Launch plan",
+      "file": "# Launch plan\n\nSend the next update on Friday.\n"
+    },
+    {
+      "dest": "Inbox",
+      "actual": "# Launch plan",
+      "file": "# Launch plan\n\nSend the next update on Friday.\n"
+    }
+  ],
+  "returned_workflow": {
+    "name": "",
+    "line": "function run(event) {"
+  },
+  "search_on_return": {
+    "value": ""
+  },
+  "disk_after_conflict": {
+    "content": "# Meeting minutes on disk\n\nExternal edit.\n"
+  },
+  "file_exists_after_denial": false,
+  "file_exists_after_stop_and_reload": false,
+  "file_exists_after_inbox_and_deny": false,
+  "approval_after_reload": {
+    "target": "cancelled.txt",
+    "controls": [
+      "Deny",
+      "Allow"
+    ],
+    "late_approval_attempted": false
+  },
+  "background_mission": {
+    "focus_in_editor": true,
+    "text_retained": true
+  },
+  "assistant_divider_x_px_and_chat_input": {
+    "before": [
+      [
+        "Resize preview",
+        859.90625
+      ],
+      [
+        null,
+        1225.8125
+      ]
+    ],
+    "key": [
+      [
+        "Resize preview",
+        859.90625
+      ],
+      [
+        null,
+        1225.8125
+      ]
+    ],
+    "drag": [
+      [
+        null,
+        1115.34375
+      ]
+    ],
+    "returned": [
+      [
+        "Resize preview",
+        859.90625
+      ],
+      [
+        null,
+        1225.8125
+      ]
+    ],
+    "text": "Which assumptions do I need to check?"
+  },
+  "separator_fields": [
+    "accessible_label",
+    "orientation",
+    "tabindex",
+    "bounding_rect"
+  ],
+  "separators": [
+    [
+      "Resize preview",
+      "vertical",
+      "0",
+      {
+        "x": 816.5,
+        "y": 88,
+        "width": 1,
+        "height": 812,
+        "top": 88,
+        "right": 817.5,
+        "bottom": 900,
+        "left": 816.5
+      }
+    ],
+    [
+      null,
+      "horizontal",
+      "0",
+      {
+        "x": 1139,
+        "y": 48,
+        "width": 1,
+        "height": 852,
+        "top": 48,
+        "right": 1140,
+        "bottom": 900,
+        "left": 1139
+      }
+    ]
+  ],
+  "tree_focus_after_arrowdown_and_tab": {
+    "down": [
+      "April",
+      null
+    ],
+    "next": [
+      "",
+      "Actions for April"
+    ]
+  },
+  "tree_after_1000_files_added": {
+    "items": 1012,
+    "buttons": 2024,
+    "last": 1
+  },
+  "tab_fields": [
+    "label",
+    "title",
+    "aria_selected",
+    "aria_controls_target_found"
+  ],
+  "file_tabs": [
+    [
+      "Update.md",
+      null,
+      "false",
+      false
+    ],
+    [
+      "Update.md",
+      null,
+      "true",
+      false
+    ]
+  ],
+  "initial_viewport_overflow": {
+    "subscribe-small": {
+      "width": 412,
+      "height": 850,
+      "overflow": [
+        [
+          "Waiting",
+          [
+            373,
+            120,
+            66,
+            28
+          ]
+        ]
+      ]
+    },
+    "subscribe-large": {
+      "width": 1024,
+      "height": 710,
+      "overflow": [
+        [
+          "Workflows",
+          [
+            935,
+            240,
+            105,
+            56
+          ]
+        ],
+        [
+          "Wartend",
+          [
+            1044,
+            240,
+            92,
+            56
+          ]
+        ]
+      ]
+    }
+  },
+  "visible_unnamed_buttons_per_route": {
+    "chat": 0,
+    "inbox": 0,
+    "missions": 0,
+    "missions/new": 0,
+    "fleet": 0,
+    "agents": 0,
+    "subscribe": 0,
+    "connectors": 0,
+    "backends": 0,
+    "settings": 0,
+    "permissions": 0,
+    "local-models": 0,
+    "control": 0,
+    "github": 0
+  },
+  "redirects": {
+    "root": "#/chat",
+    "workbench": "#/chat",
+    "terminal": "#/chat",
+    "projects": "#/chat",
+    "console": "#/chat",
+    "chat-legacy-missing": "#/chat",
+    "chat-acp": "#/chat",
+    "chats": "#/chat"
+  }
+}
