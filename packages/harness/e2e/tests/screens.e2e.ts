@@ -49,8 +49,10 @@ test('workbench shows the tree and the conversation', async ({ page }) => {
   expect(sessionId, 'the seeded ACP session').not.toBeNull();
 
   await page.goto(`/#/workbench/${sessionId}`, { waitUntil: 'domcontentloaded' });
-  await page.getByText('README.md').first().waitFor({ state: 'visible', timeout: 10_000 });
-  await page.waitForTimeout(1_000);
+  await expect(page.getByText(/Welcome to Contenox\. This reply is replayed/)).toBeVisible();
+  await page.getByRole('banner').getByRole('button', { name: 'Files', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'README.md', exact: true })).toBeVisible();
+  await page.mouse.move(0, 0);
   await expect(page).toHaveScreenshot('workbench.png', { fullPage: true });
 });
 
@@ -59,14 +61,13 @@ test('workbench previews a file', async ({ page }) => {
   expect(sessionId, 'the seeded ACP session').not.toBeNull();
 
   await page.goto(`/#/workbench/${sessionId}`, { waitUntil: 'domcontentloaded' });
-  const readme = page.getByText('README.md').first();
-  await readme.waitFor({ state: 'visible', timeout: 10_000 });
-  await readme.click();
-  await page.getByText('This file is served by the runtime').first().waitFor({
-    state: 'visible',
-    timeout: 10_000,
-  });
-  await page.waitForTimeout(800);
+  await page.getByRole('combobox', { name: 'Workspace layout' }).selectOption('editor');
+  await page.getByRole('button', { name: 'README.md', exact: true }).click();
+  const preview = page.getByRole('region', { name: 'Preview', exact: true });
+  await expect(preview.getByRole('heading', { name: 'Screenshot workspace' })).toBeVisible();
+  await expect(preview).toContainText('This file is served by the runtime');
+  await expect(page.getByText('Loading dictionaries...', { exact: true })).toBeHidden();
+  await page.mouse.move(0, 0);
   await expect(page).toHaveScreenshot('workbench-file.png', { fullPage: true });
 });
 
@@ -80,7 +81,8 @@ test.describe('workbench on a phone', () => {
     await page.setViewportSize({ width: 412, height: 900 });
 
     await page.goto(`/#/workbench/${sessionId}`, { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(1_500);
+    await expect(page.getByText(/Welcome to Contenox\. This reply is replayed/)).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'Workspace' })).toBeHidden();
     await expect(page).toHaveScreenshot('workbench-phone.png', { fullPage: true });
   });
 });
