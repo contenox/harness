@@ -5768,10 +5768,6 @@ i18n
     debug: process.env.NODE_ENV === 'development',
     interpolation: {
       escapeValue: false,
-      format: (value, format) => {
-        if (format === 'year') return new Date().getFullYear();
-        return value;
-      },
     },
     resources,
   });

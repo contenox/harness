@@ -143,6 +143,6 @@
     "vitest": "^4.1.12"
   },
   "overrides": {
-    "dompurify": "3.4.18"
+    "dompurify": "3.5.1"
   }
 }
