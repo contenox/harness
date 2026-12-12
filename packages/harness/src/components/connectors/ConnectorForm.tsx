@@ -65,12 +65,15 @@ export function ConnectorForm({
   const err = (key: keyof ConnectorFormErrors) =>
     errors[key] ? t(errors[key] as never) : undefined;
 
+  const tokenPreset = preset && values.auth === 'bearer';
+
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const found = validateConnectorForm(values, takenNames, editing);
     setErrors(found);
     if (Object.keys(found).length > 0) {
       if (
+        (tokenPreset && (found.name || found.headers)) ||
         found.inject ||
         found.connectTimeout ||
         found.propName ||
@@ -122,6 +125,56 @@ export function ConnectorForm({
     if (selected) set('workspace', selected);
   };
 
+  const nameField = !editing && (
+    <FormField
+      label={t('connectors.form.name')}
+      required
+      error={err('name')}
+      description={t('connectors.form.name_hint')}>
+      <Input
+        value={values.name}
+        onChange={e => set('name', e.target.value.toLowerCase())}
+        placeholder={values.kind === 'openapi' ? 'billing-api' : 'github'}
+        autoComplete="off"
+        spellCheck={false}
+        error={!!errors.name}
+      />
+    </FormField>
+  );
+  const headersField = values.kind !== 'command' && (
+    <FormField
+      label={t('connectors.form.headers')}
+      error={err('headers')}
+      description={t(
+        values.auth === 'oauth'
+          ? 'connectors.form.oauth_headers_hint'
+          : 'connectors.form.headers_hint',
+      )}>
+      <Textarea
+        value={values.headers}
+        onChange={e => set('headers', e.target.value)}
+        rows={2}
+        placeholder={values.auth === 'oauth' ? undefined : 'X-Api-Key: ...'}
+        spellCheck={false}
+        className="font-mono"
+      />
+    </FormField>
+  );
+  const tokenEnvField = values.kind === 'remote' && values.auth === 'bearer' && !forChat && (
+    <FormField
+      label={t('connectors.form.token_env')}
+      description={t('connectors.form.token_env_hint')}>
+      <Input
+        value={values.tokenEnv}
+        onChange={e => set('tokenEnv', e.target.value)}
+        placeholder="MCP_TOKEN"
+        autoComplete="off"
+        spellCheck={false}
+        mono
+      />
+    </FormField>
+  );
+
   return (
     <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
       {!editing && !preset && (
@@ -135,22 +188,7 @@ export function ConnectorForm({
         </FormField>
       )}
 
-      {!editing && (
-        <FormField
-          label={t('connectors.form.name')}
-          required
-          error={err('name')}
-          description={t('connectors.form.name_hint')}>
-          <Input
-            value={values.name}
-            onChange={e => set('name', e.target.value.toLowerCase())}
-            placeholder={values.kind === 'openapi' ? 'billing-api' : 'github'}
-            autoComplete="off"
-            spellCheck={false}
-            error={!!errors.name}
-          />
-        </FormField>
-      )}
+      {!tokenPreset && nameField}
 
       {!forChat && (
         <FormField label={t('connectors.form.scope')} description={t('connectors.form.scope_hint')}>
@@ -293,24 +331,22 @@ export function ConnectorForm({
         </>
       )}
 
-      {values.kind !== 'command' && (
-        <FormField
-          label={t('connectors.form.headers')}
-          error={err('headers')}
-          description={t(
-            values.auth === 'oauth'
-              ? 'connectors.form.oauth_headers_hint'
-              : 'connectors.form.headers_hint',
-          )}>
-          <Textarea
-            value={values.headers}
-            onChange={e => set('headers', e.target.value)}
-            rows={2}
-            placeholder={values.auth === 'oauth' ? undefined : 'X-Api-Key: ...'}
-            spellCheck={false}
-            className="font-mono"
-          />
-        </FormField>
+      {tokenPreset ? (
+        <Disclosure
+          label={t('connectors.form.advanced')}
+          open={advancedOpen}
+          onOpenChange={setAdvancedOpen}>
+          <div className="flex flex-col gap-4">
+            {nameField}
+            {tokenEnvField}
+            {headersField}
+          </div>
+        </Disclosure>
+      ) : (
+        <>
+          {tokenEnvField}
+          {headersField}
+        </>
       )}
 
       {!forChat && (!preset || registeredClient) && (

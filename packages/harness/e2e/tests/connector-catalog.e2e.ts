@@ -1,5 +1,29 @@
 import { expect, test } from '@playwright/test';
 
+test('GitHub leads with the token and reveals advanced fields that need correction', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('i18nextLng', 'en'));
+  await page.route('**/api/connectors', route => route.fulfill({ json: [] }));
+  await page.goto('/#/connectors');
+  await page.getByRole('button', { name: /^GitHub/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add GitHub' });
+  await expect(dialog.getByRole('link', { name: 'Create a token on GitHub' })).toHaveAttribute(
+    'href',
+    'https://github.com/settings/personal-access-tokens/new',
+  );
+  await expect(dialog.getByLabel('Access token', { exact: true })).toBeVisible();
+  const headers = dialog.getByLabel('Headers', { exact: true });
+  await expect(headers).toBeHidden();
+  const advanced = dialog.getByRole('button', { name: 'Advanced' });
+  await advanced.click();
+  await headers.fill('missing separator');
+  await advanced.click();
+  await dialog.getByRole('button', { name: 'Add and check' }).click();
+  await expect(headers).toBeVisible();
+  await expect(advanced).toHaveAttribute('aria-expanded', 'true');
+});
+
 test('adds a scoped catalog connector and reopens its saved row after sign-in', async ({
   page,
 }) => {

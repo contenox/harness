@@ -1,6 +1,6 @@
+import { ProjectGroup } from '@contenox/ui';
 import { useTranslation } from 'react-i18next';
 import { OTHER_GROUP_KEY } from './collapsedGroups';
-import { ProjectGroup } from './ProjectGroup';
 import { SessionList, type SessionListProps } from './SessionList';
 
 type Props = SessionListProps & {

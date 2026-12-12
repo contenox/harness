@@ -73,9 +73,11 @@ export function ProviderSetupForm({
     const description =
       spec.id === 'apiKeyEnv'
         ? t('cloud_providers.api_key_env_hint', { example: spec.placeholder })
-        : spec.id === 'apiKey' && envName
-          ? t('cloud_providers.api_key_unused_with_env')
-          : undefined;
+        : spec.id === 'baseUrl' && setup.provider === 'bedrock' && !secretStored
+          ? t('cloud_providers.bedrock_profile_hint')
+          : spec.id === 'apiKey' && envName
+            ? t('cloud_providers.api_key_unused_with_env')
+            : undefined;
     const showEnvStatus =
       spec.id === 'apiKeyEnv' &&
       !!saved &&

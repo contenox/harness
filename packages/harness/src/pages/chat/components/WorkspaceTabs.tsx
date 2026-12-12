@@ -1,5 +1,5 @@
 import { TabPanel, TabPanels } from '@contenox/ui';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAcpWorkspace } from '../../../hooks/useAcpWorkspace';
 import { useWorkspaceTabs } from '../../../hooks/useWorkspaceTabs';
@@ -9,7 +9,7 @@ import { ChatSessionTab } from './ChatSessionTab';
 
 const EMPTY_PANEL_ID = '__empty__';
 
-export function WorkspaceTabs() {
+export function WorkspaceTabs({ chatSetup }: { chatSetup?: ReactNode }) {
   const navigate = useNavigate();
   const { sessionId: paramSessionId } = useParams<{ sessionId?: string }>();
   const { workspace, adoptSession } = useAcpWorkspace();
@@ -36,7 +36,14 @@ export function WorkspaceTabs() {
       });
   }, [adoptIntent, workspace.status, adoptSession, open, setAdoptIntent]);
 
-  const emptyKeyRef = useRef(0);
+  // A new conversation adopts the draft's mounted editor and undo history.
+  const nextDraft = useRef(0);
+  const promoted = useRef(new Map<string, number>());
+  useEffect(() => {
+    for (const id of promoted.current.keys()) {
+      if (!tabs.includes(id)) promoted.current.delete(id);
+    }
+  }, [tabs]);
 
   const intentToEmptyRef = useRef(false);
 
@@ -57,46 +64,31 @@ export function WorkspaceTabs() {
 
   const handleSessionCreated = useCallback(
     (sid: string) => {
-      emptyKeyRef.current += 1;
+      promoted.current.set(sid, nextDraft.current++);
       open(sid);
     },
     [open],
   );
 
-  if (tabs.length === 0) {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col">
-        <ChatSessionTab
-          key={`empty-${emptyKeyRef.current}`}
-          sessionId={null}
-          onSessionCreated={handleSessionCreated}
-        />
-      </div>
-    );
-  }
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <TabPanels>
-        {tabs.map(id => (
-          <TabPanel key={id} tabId={id} activeTab={activeId ?? EMPTY_PANEL_ID}>
-            <ChatSessionTab
-              sessionId={id}
-              active={(activeId ?? EMPTY_PANEL_ID) === id}
-              onSessionCreated={handleSessionCreated}
-            />
-          </TabPanel>
-        ))}
-        <TabPanel
-          key={`empty-${emptyKeyRef.current}`}
-          tabId={EMPTY_PANEL_ID}
-          activeTab={activeId ?? EMPTY_PANEL_ID}>
-          <ChatSessionTab
-            sessionId={null}
-            active={activeId === null}
-            onSessionCreated={handleSessionCreated}
-          />
-        </TabPanel>
+        {[...tabs, null].map(id => {
+          const draft = id === null ? nextDraft.current : promoted.current.get(id);
+          return (
+            <TabPanel
+              key={draft == null ? id : 'draft-' + draft}
+              tabId={id ?? EMPTY_PANEL_ID}
+              activeTab={activeId ?? EMPTY_PANEL_ID}>
+              <ChatSessionTab
+                sessionId={id}
+                active={activeId === id}
+                chatSetup={activeId === id ? chatSetup : null}
+                onSessionCreated={handleSessionCreated}
+              />
+            </TabPanel>
+          );
+        })}
       </TabPanels>
     </div>
   );

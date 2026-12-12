@@ -54,6 +54,7 @@ let browserPort;
 const browserEndpoint = path.join(app.getPath('userData'), process.env.CONTENOX_DEV_URL ? 'browser-dev' : 'browser', 'endpoint.json');
 const browser = createBrowserHost({
   window: () => mainWindow,
+  isUi: isUiUrl,
   runtimeOrigin: () => defaultInstance?.origin || process.env.CONTENOX_DEV_URL,
   endpointFile: browserEndpoint,
   protectedPorts: () => [
@@ -62,6 +63,7 @@ const browser = createBrowserHost({
     ...(process.env.CONTENOX_DEV_URL ? [Number(new URL(process.env.CONTENOX_DEV_URL).port), 32123] : []),
   ],
 });
+let quitAfterClose = false;
 let quitState = 0; // 0 running, 1 cleaning up, 2 ready to exit
 const isQuitting = () => quitState !== 0;
 
@@ -492,9 +494,23 @@ function createMainWindow(url) {
   mainWindow.webContents.on('did-start-navigation', details => {
     if (details.isMainFrame && !details.isSameDocument) browser.hide();
   });
-  mainWindow.on('close', () => browser.close());
+  mainWindow.webContents.on('will-prevent-unload', event => {
+    const de = app.getLocale().startsWith('de');
+    const discard = dialog.showMessageBoxSync(mainWindow, {
+      type: 'warning',
+      message: de ? 'Ungespeicherte Änderungen verwerfen?' : 'Discard unsaved changes?',
+      buttons: de ? ['Weiter bearbeiten', 'Verwerfen'] : ['Keep editing', 'Discard'],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    // Electron uses preventDefault here to override the renderer's veto.
+    if (discard === 1) event.preventDefault();
+    else quitAfterClose = false;
+  });
   mainWindow.on('closed', () => {
+    browser.close();
     mainWindow = null;
+    if (quitAfterClose) app.quit();
   });
   void mainWindow.loadURL(url);
 }
@@ -636,8 +652,12 @@ function showInfo(detail) {
 
 function trusted(event) {
   if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== event.sender.mainFrame) return false;
+  return isUiUrl(event.senderFrame.url);
+}
+
+function isUiUrl(url) {
   try {
-    const origin = new URL(event.senderFrame.url).origin;
+    const origin = new URL(url).origin;
     return Boolean(
       (ui && origin === `http://127.0.0.1:${ui.port}`) ||
       (process.env.CONTENOX_DEV_URL && origin === new URL(process.env.CONTENOX_DEV_URL).origin)
@@ -799,6 +819,14 @@ app.on('before-quit', event => {
   if (quitState === 2) return;
   event.preventDefault();
   if (quitState === 1) return;
+  // Let the renderer protect working copies before shutting down the runtime.
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (!quitAfterClose) {
+      quitAfterClose = true;
+      mainWindow.close();
+    }
+    return;
+  }
   quitState = 1;
   void shutdown()
     .catch(error => appendLog(`=== shutdown error: ${error?.message ?? error}`))

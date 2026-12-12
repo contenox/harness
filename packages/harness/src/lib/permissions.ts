@@ -48,6 +48,8 @@ export const AREA_TOOLSETS = new Set(['local_fs', 'local_shell', 'mission']);
 export const browserActions = [
   'snapshot',
   'screenshot',
+  'preview_screenshot',
+  'render_markdown',
   'navigate',
   'click',
   'type_text',

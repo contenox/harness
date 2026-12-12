@@ -32,6 +32,20 @@ const cache: DirCache = {
 };
 
 describe('toFileTreeNodes', () => {
+  it('orders numbered chapters numerically while keeping folders first', () => {
+    const entries = ['10 Review.md', '2 Setup.md', '1 Intro.md', 'Parts'].map(name => ({
+      name,
+      path: name,
+      isDirectory: name === 'Parts',
+    }));
+    expect(toFileTreeNodes({ [ROOT_DIR]: entries }).map(n => n.name)).toEqual([
+      'Parts',
+      '1 Intro.md',
+      '2 Setup.md',
+      '10 Review.md',
+    ]);
+  });
+
   it('builds root nodes with loaded children and undefined for unloaded dirs', () => {
     const partial: DirCache = { [ROOT_DIR]: cache[ROOT_DIR] };
     const nodes = toFileTreeNodes(partial);

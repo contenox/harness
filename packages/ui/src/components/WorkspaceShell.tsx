@@ -10,6 +10,7 @@ export type WorkspaceShellProps = {
   titleBar?: ReactNode;
   /** Collapsible left sidebar (full height under the title bar). */
   sidebar?: ReactNode;
+  sidebarDivider?: ReactNode;
   sidebarOpen?: boolean;
   /** Called when the mobile backdrop is tapped. */
   onSidebarClose?: () => void;
@@ -26,6 +27,7 @@ export function WorkspaceShell({
   navigation,
   titleBar,
   sidebar,
+  sidebarDivider,
   sidebarOpen = true,
   onSidebarClose,
   rightPane,
@@ -59,6 +61,7 @@ export function WorkspaceShell({
               data-state={sidebarOpen ? "open" : "closed"}
               className={cn(
                 "min-h-0 w-64 shrink-0 flex-col overflow-hidden border-r border-line bg-sidebar",
+                sidebarDivider && "min-w-[220px] max-w-[min(420px,35%)] border-r-0",
                 sidebarOpen
                   ? "fixed top-12 bottom-0 left-0 z-40 flex sm:static sm:z-auto"
                   : "hidden",
@@ -66,6 +69,7 @@ export function WorkspaceShell({
             >
               {sidebar}
             </aside>
+            {sidebarOpen && sidebarDivider}
           </>
         )}
         <main

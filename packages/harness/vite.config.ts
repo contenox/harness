@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'path';
 import type { Plugin } from 'vite';
@@ -60,9 +61,15 @@ export default defineConfig(({ mode }) => {
 
   return {
     envDir: harnessPackageRoot,
+    optimizeDeps: { include: ['nspell'] },
     plugins: [react(), tailwindcss(), ...(devApiProxy ? [harnessSpaFallback()] : [])],
     resolve: {
       alias: {
+        // Markdown runs in both the UI and a worker. Use the DOM-free entity
+        // decoder in both bundles, including Vite's shared dev prebundle.
+        'decode-named-character-reference': createRequire(import.meta.url).resolve(
+          'decode-named-character-reference',
+        ),
         '@': path.resolve(harnessPackageRoot, './src'),
       },
       dedupe: ['@monaco-editor/react', '@monaco-editor/loader', 'monaco-editor'],
@@ -70,6 +77,12 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: harnessDistDir,
       emptyOutDir: true,
+      rollupOptions: {
+        input: {
+          app: path.join(harnessPackageRoot, 'index.html'),
+          preview: path.join(harnessPackageRoot, 'preview.html'),
+        },
+      },
     },
     base: '/',
     test: {

@@ -1,13 +1,14 @@
-import { Badge } from '@contenox/ui';
 import { Search } from 'lucide-react';
 import { Fragment, useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { WorkspaceFindState } from '../../hooks/useWorkspaceFind';
 import type { TranslationKey } from '../../i18n';
 import type { RankedItem } from '../../lib/palette/paletteState';
 import type { PaletteItem, PaletteItemType } from '../../lib/palette/types';
 import { cn } from '../../lib/utils';
 
 const TYPE_LABEL_KEY: Record<PaletteItemType, TranslationKey> = {
+  file: 'palette.type_file',
   action: 'palette.type_action',
   mission: 'palette.type_mission',
   agent: 'palette.type_agent',
@@ -17,17 +18,13 @@ const TYPE_LABEL_KEY: Record<PaletteItemType, TranslationKey> = {
   inbox: 'palette.type_inbox',
 };
 
-const TYPE_BADGE_VARIANT: Record<PaletteItemType, 'primary' | 'accent' | 'warning' | 'outline'> = {
-  action: 'outline',
-  mission: 'primary',
-  agent: 'accent',
-  session: 'outline',
-  fleet: 'primary',
-  workspace: 'outline',
-  inbox: 'warning',
-};
+export type PaletteScope = 'all' | 'files' | 'commands';
 
 export interface PaletteOverlayProps {
+  scope?: PaletteScope;
+  hasWorkspace?: boolean;
+  onScopeChange?: (scope: PaletteScope) => void;
+  find?: WorkspaceFindState;
   query: string;
   results: RankedItem[];
   selected: number;
@@ -42,6 +39,10 @@ export interface PaletteOverlayProps {
 
 export function PaletteOverlay(props: PaletteOverlayProps) {
   const {
+    scope = 'all',
+    hasWorkspace,
+    onScopeChange,
+    find,
     query,
     results,
     selected,
@@ -67,6 +68,11 @@ export function PaletteOverlay(props: PaletteOverlayProps) {
   }, [selected]);
 
   const onInputKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === 'Enter' && e.repeat) {
+      e.preventDefault();
+      return;
+    }
     switch (e.key) {
       case 'ArrowDown':
         e.preventDefault();
@@ -89,7 +95,7 @@ export function PaletteOverlay(props: PaletteOverlayProps) {
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex justify-center bg-black/50 backdrop-blur-sm sm:items-start sm:pt-[10vh]"
+      className="fixed inset-0 z-[60] flex justify-center bg-black/10 sm:items-start sm:pt-[10vh]"
       role="presentation"
       onClick={onClose}>
       <div
@@ -97,9 +103,25 @@ export function PaletteOverlay(props: PaletteOverlayProps) {
         aria-modal="true"
         aria-label={t('palette.aria_label')}
         onClick={e => e.stopPropagation()}
+        onKeyDown={e => {
+          if (e.key === 'Escape' && !e.nativeEvent.isComposing && !e.defaultPrevented) onEscape();
+          if (e.key !== 'Tab') return;
+          const controls = Array.from(
+            e.currentTarget.querySelectorAll<HTMLElement>('input,button'),
+          );
+          const first = controls[0],
+            last = controls[controls.length - 1];
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }}
         className={cn(
-          'border-surface-300 dark:border-dark-surface-700 bg-surface-50 dark:bg-dark-surface-100 flex h-full w-full flex-col overflow-hidden text-inherit shadow-2xl',
-          'sm:h-auto sm:max-h-[70vh] sm:w-[36rem] sm:max-w-[90vw] sm:rounded-xl sm:border',
+          'border-surface-300 dark:border-dark-surface-700 bg-surface-50 dark:bg-dark-surface-100 flex h-full w-full flex-col overflow-hidden text-inherit shadow-lg',
+          'sm:h-auto sm:max-h-[70vh] sm:w-[36rem] sm:max-w-[90vw] sm:rounded-lg sm:border',
         )}>
         <div className="border-surface-300 dark:border-dark-surface-700 flex shrink-0 items-center gap-2 border-b px-4 py-3">
           <Search
@@ -112,12 +134,18 @@ export function PaletteOverlay(props: PaletteOverlayProps) {
             value={query}
             onChange={e => onQueryChange(e.target.value)}
             onKeyDown={onInputKeyDown}
-            placeholder={t('palette.placeholder')}
+            placeholder={t(
+              scope === 'files'
+                ? 'palette.find_file'
+                : scope === 'commands'
+                  ? 'palette.find_command'
+                  : 'palette.placeholder',
+            )}
             aria-label={t('palette.placeholder')}
             role="combobox"
             aria-expanded="true"
             aria-controls="palette-listbox"
-            aria-activedescendant={results.length > 0 ? `palette-opt-${selected}` : undefined}
+            aria-activedescendant={results[selected] ? `palette-opt-${selected}` : undefined}
             autoComplete="off"
             spellCheck={false}
             className="text-text dark:text-dark-text placeholder:text-text-muted min-w-0 flex-1 bg-transparent text-sm outline-none"
@@ -127,15 +155,46 @@ export function PaletteOverlay(props: PaletteOverlayProps) {
           </kbd>
         </div>
 
+        {onScopeChange && (
+          <div className="border-line flex shrink-0 items-center gap-1 border-b px-3 py-1.5">
+            {(['all', 'files', 'commands'] as const).map(mode =>
+              mode === 'files' && !hasWorkspace ? null : (
+                <button
+                  type="button"
+                  key={mode}
+                  aria-pressed={scope === mode}
+                  onClick={() => {
+                    onScopeChange(mode);
+                    inputRef.current?.focus();
+                  }}
+                  className={cn(
+                    'rounded px-2 py-1 text-xs',
+                    scope === mode
+                      ? 'bg-selected text-text font-medium'
+                      : 'text-text-muted hover:bg-hover',
+                  )}>
+                  {t(`palette.${mode}`)}
+                </button>
+              ),
+            )}
+            <span className="text-text-muted ml-auto truncate text-xs" role="status">
+              {find?.status === 'searching'
+                ? t('workspace.loading')
+                : find?.truncated
+                  ? t('palette.more_files')
+                  : (find?.refusalMessage ?? find?.errorMessage)}
+            </span>
+          </div>
+        )}
         <ul
           ref={listRef}
           id="palette-listbox"
           role="listbox"
           aria-label={t('palette.aria_label')}
-          className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
+          className="min-h-0 flex-1 overflow-y-auto p-1.5">
           {results.length === 0 ? (
             <li className="text-text-muted dark:text-dark-text-muted px-3 py-8 text-center text-sm">
-              {t('palette.empty')}
+              {find?.status === 'searching' ? t('workspace.loading') : t('palette.empty')}
             </li>
           ) : (
             results.map((row, index) => (
@@ -144,13 +203,13 @@ export function PaletteOverlay(props: PaletteOverlayProps) {
                 id={`palette-opt-${index}`}
                 role="option"
                 aria-selected={index === selected}
-                onMouseMove={() => onHover(index)}
+                onMouseMove={e => {
+                  if (e.movementX || e.movementY) onHover(index);
+                }}
                 onClick={() => onExecute(row.item)}
                 className={cn(
-                  'flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2',
-                  index === selected
-                    ? 'bg-surface-200 dark:bg-dark-surface-200'
-                    : 'hover:bg-surface-100 dark:hover:bg-dark-surface-200',
+                  'flex cursor-pointer items-center gap-2.5 rounded px-2.5 py-1.5',
+                  index === selected ? 'bg-selected' : 'hover:bg-hover',
                 )}>
                 <span className="text-text-muted dark:text-dark-text-muted shrink-0">
                   {row.item.icon}
@@ -165,9 +224,9 @@ export function PaletteOverlay(props: PaletteOverlayProps) {
                     </div>
                   )}
                 </div>
-                <Badge size="sm" variant={TYPE_BADGE_VARIANT[row.item.type]}>
+                <span className="text-text-muted shrink-0 text-xs">
                   {t(TYPE_LABEL_KEY[row.item.type])}
-                </Badge>
+                </span>
               </li>
             ))
           )}
@@ -197,9 +256,7 @@ export function Highlighted({ text, indexes }: { text: string; indexes: number[]
     <>
       {segments.map((seg, i) =>
         seg.hi ? (
-          <mark
-            key={i}
-            className="text-primary-600 dark:text-dark-primary-400 bg-transparent font-semibold">
+          <mark key={i} className="text-text bg-transparent font-semibold">
             {seg.text}
           </mark>
         ) : (

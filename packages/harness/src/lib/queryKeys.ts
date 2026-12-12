@@ -55,6 +55,7 @@ export const permissionKeys = {
 export const setupKeys = {
   all: ['setup'] as const,
   status: () => [...setupKeys.all, 'status'] as const,
+  workspaceSearch: () => [...setupKeys.all, 'workspace-search'] as const,
   cliConfig: () => [...setupKeys.all, 'cli-config'] as const,
   shellEnv: () => [...setupKeys.all, 'shell-env'] as const,
 };

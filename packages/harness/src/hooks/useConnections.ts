@@ -19,6 +19,7 @@ export function connectionsRefetchInterval(data: Connection[] | undefined): numb
 export function refreshConnections(queryClient: QueryClient) {
   queryClient.invalidateQueries({ queryKey: connectionKeys.list() });
   queryClient.invalidateQueries({ queryKey: setupKeys.status() });
+  queryClient.invalidateQueries({ queryKey: setupKeys.workspaceSearch() });
 }
 
 /** All runtime backends as connections. Polls while one is checking or has a login pending. */

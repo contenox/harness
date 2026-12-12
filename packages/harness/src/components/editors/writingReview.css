@@ -1,0 +1,39 @@
+/* The inline review receives programmatic focus so Escape works immediately.
+   A leading rule marks the focused passage. Buttons retain their own focus ring. */
+.monaco-editor .contenox-review[tabindex='-1']:focus {
+  outline: none;
+  border-inline-start-color: var(--fg-subtle);
+}
+
+[data-writing-surface] {
+  background: var(--app);
+}
+
+.writing-page {
+  flex: 1;
+  width: 100%;
+  max-width: 52rem;
+  min-height: 0;
+  margin-inline: auto;
+  padding-inline: clamp(16px, 2.2vw, 42px) 12px;
+}
+
+.writing-page .monaco-editor,
+.writing-page .monaco-editor-background,
+.writing-page .monaco-editor .margin {
+  background-color: var(--app);
+}
+
+.writing-page .monaco-editor .squiggly-info {
+  background: none;
+  border-bottom: 2px dotted var(--fg-muted);
+}
+
+.monaco-editor .markdown-properties {
+  background: var(--hover);
+  border-left: 2px solid var(--line-strong);
+}
+.monaco-editor .view-line .markdown-key-value {
+  color: var(--fg-muted);
+  font-weight: normal;
+}

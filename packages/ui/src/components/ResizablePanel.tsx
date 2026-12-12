@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
+import { forwardRef, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "../utils";
 
 type Orientation = "horizontal" | "vertical";
@@ -57,86 +57,140 @@ interface ResizablePanelHandleProps extends React.HTMLAttributes<HTMLDivElement>
   onResize?: (delta: number) => void;
 
   onResizeEnd?: () => void;
+  /** Side of the divider whose size should stay fixed. */
+  target?: "previous" | "next";
+  /** Key for the last explicit size in pixels. Automatic clamps never overwrite it. */
+  storageKey?: string;
+  minimum?: number;
+  maximum?: number;
+  reserve?: number;
 }
 
 export const ResizablePanelHandle = forwardRef<HTMLDivElement, ResizablePanelHandleProps>(
   function ResizablePanelHandle(
-    { className, orientation = "horizontal", onResize, onResizeEnd, ...props },
+    {
+      className,
+      orientation = "horizontal",
+      target = "next",
+      minimum = 0,
+      maximum = Infinity,
+      reserve = 0,
+      storageKey,
+      onResize,
+      onResizeEnd,
+      onKeyDown,
+      onDoubleClick,
+      ...props
+    },
     ref,
   ) {
     const innerRef = useRef<HTMLDivElement | null>(null);
     const [dragging, setDragging] = useState(false);
-    const lastPos = useRef(0);
-
+    const resizing = useRef<{ start: number; size: number; initial: string } | null>(null);
+    const isHorizontal = orientation === "horizontal";
+    const direction = target === "previous" ? 1 : -1;
     const assignRef = useCallback(
       (el: HTMLDivElement | null) => {
         innerRef.current = el;
         if (typeof ref === "function") ref(el);
-        else if (ref) (ref as React.MutableRefObject<HTMLDivElement | null>).current = el;
+        else if (ref) ref.current = el;
       },
       [ref],
     );
 
-    const handlePointerDown = useCallback(
-      (e: React.PointerEvent) => {
-        e.preventDefault();
-        setDragging(true);
-        lastPos.current = orientation === "horizontal" ? e.clientX : e.clientY;
-        (e.target as HTMLElement).setPointerCapture(e.pointerId);
-      },
-      [orientation],
+    const adjacent = useCallback(() => {
+      const handle = innerRef.current;
+      const element =
+        target === "previous" ? handle?.previousElementSibling : handle?.nextElementSibling;
+      return element instanceof HTMLElement ? element : null;
+    }, [target]);
+    const measure = useCallback(
+      (node: HTMLElement) => (isHorizontal ? node.offsetWidth : node.offsetHeight),
+      [isHorizontal],
     );
-
-    const handlePointerMove = useCallback(
-      (e: React.PointerEvent) => {
-        if (!dragging) return;
-        const current = orientation === "horizontal" ? e.clientX : e.clientY;
-        const delta = current - lastPos.current;
-        lastPos.current = current;
-
-        const next = innerRef.current?.nextElementSibling as HTMLElement | null;
-        if (next && delta !== 0) {
-          const currentSize =
-            orientation === "horizontal"
-              ? next.getBoundingClientRect().width
-              : next.getBoundingClientRect().height;
-          const newSize = currentSize - delta;
-          next.style.flexBasis = `${newSize}px`;
-          next.style.flexGrow = "0";
-          next.style.flexShrink = "0";
-          onResize?.(delta);
+    const limit = useCallback(
+      (node: HTMLElement) =>
+        Math.max(minimum, Math.min(maximum, measure(node.parentElement!) - reserve - 1)),
+      [minimum, maximum, measure, reserve],
+    );
+    const reset = useRef<() => void>(() => {});
+    useLayoutEffect(() => {
+      const node = adjacent();
+      const handle = innerRef.current;
+      if (!node || !handle) return;
+      const { flexBasis, flexGrow, flexShrink } = node.style;
+      function restore() {
+        Object.assign(node!.style, { flexBasis, flexGrow, flexShrink });
+      }
+      reset.current = () => {
+        restore();
+        try {
+          if (storageKey) localStorage.removeItem(storageKey);
+        } catch {
+          /* session only */
         }
-      },
-      [dragging, orientation, onResize],
-    );
-
-    const handlePointerUp = useCallback(() => {
-      setDragging(false);
-      onResizeEnd?.();
-    }, [onResizeEnd]);
-
-    useEffect(() => {
-      if (!dragging) return;
-      const up = () => {
-        setDragging(false);
         onResizeEnd?.();
       };
-      window.addEventListener("pointerup", up);
-      return () => window.removeEventListener("pointerup", up);
-    }, [dragging, onResizeEnd]);
+      if (storageKey) {
+        try {
+          const saved = Number(localStorage.getItem(storageKey));
+          if (Number.isFinite(saved) && saved > 0)
+            setSize(node, Math.min(maximum, Math.max(minimum, saved)));
+        } catch {
+          /* Storage is optional. */
+        }
+      }
+      function update() {
+        if (!node || !handle || !node.parentElement) return;
+        const max = limit(node);
+        const size = measure(node);
+        handle.setAttribute("aria-valuemin", String(minimum));
+        handle.setAttribute("aria-valuemax", String(max));
+        handle.setAttribute("aria-valuenow", String(Math.max(minimum, Math.min(size, max))));
+        handle.setAttribute("aria-valuetext", size + " px");
+      }
+      update();
+      const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+      observer?.observe(node);
+      if (node.parentElement) observer?.observe(node.parentElement);
+      return () => {
+        observer?.disconnect();
+        if (storageKey) restore();
+      };
+    }, [adjacent, storageKey, maximum, minimum, limit, measure, onResizeEnd]);
 
-    const isHorizontal = orientation === "horizontal";
+    function setSize(node: HTMLElement, value: number) {
+      Object.assign(node.style, { flexBasis: value + "px", flexGrow: "0", flexShrink: "0" });
+    }
+    function commit(node: HTMLElement) {
+      if (storageKey) {
+        try {
+          localStorage.setItem(storageKey, String(measure(node)));
+        } catch {
+          /* session only */
+        }
+      }
+      onResizeEnd?.();
+    }
+    function finish(cancelled: boolean) {
+      const drag = resizing.current;
+      if (!drag) return;
+      resizing.current = null;
+      setDragging(false);
+      const node = adjacent();
+      if (!node) return;
+      if (cancelled) node.style.flex = drag.initial;
+      else commit(node);
+    }
 
     return (
       <div
         ref={assignRef}
         role="separator"
-        aria-orientation={orientation}
+        aria-orientation={isHorizontal ? "vertical" : "horizontal"}
         tabIndex={0}
         className={cn(
-          // 1px visible line, wider invisible hit area (via the ::before).
-          "group relative shrink-0 bg-line transition-colors",
-          "hover:bg-line-strong",
+          "group relative shrink-0 touch-none bg-line transition-colors hover:bg-line-strong focus-visible:outline focus-visible:outline-1 focus-visible:outline-current",
           dragging && "bg-accent/60",
           isHorizontal ? "w-px cursor-col-resize" : "h-px cursor-row-resize",
           isHorizontal
@@ -144,9 +198,69 @@ export const ResizablePanelHandle = forwardRef<HTMLDivElement, ResizablePanelHan
             : "before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-['']",
           className,
         )}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
+        onPointerDown={(e) => {
+          const node = adjacent();
+          if (!node || e.button !== 0 || resizing.current) return;
+          e.preventDefault();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          resizing.current = {
+            start: isHorizontal ? e.clientX : e.clientY,
+            size: measure(node),
+            initial: node.style.flex,
+          };
+          setDragging(true);
+        }}
+        onPointerMove={(e) => {
+          const drag = resizing.current;
+          const node = adjacent();
+          if (!node || !drag || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+          const delta = (isHorizontal ? e.clientX : e.clientY) - drag.start;
+          const size = Math.min(limit(node), Math.max(minimum, drag.size + direction * delta));
+          const previous = measure(node);
+          setSize(node, size);
+          onResize?.(direction * (size - previous));
+        }}
+        onPointerCancel={() => finish(true)}
+        onLostPointerCapture={() => finish(false)}
+        onPointerUp={() => finish(false)}
+        onDoubleClick={(e) => {
+          onDoubleClick?.(e);
+          if (!e.defaultPrevented) reset.current();
+        }}
+        onKeyDown={(e) => {
+          onKeyDown?.(e);
+          if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+          const node = adjacent();
+          if (!node) return;
+          const step = e.shiftKey ? 8 : 32;
+          const size = measure(node);
+          let next;
+          switch (e.key) {
+            case isHorizontal ? "ArrowLeft" : "ArrowUp":
+              next = size - direction * step;
+              break;
+            case isHorizontal ? "ArrowRight" : "ArrowDown":
+              next = size + direction * step;
+              break;
+            case "Home":
+              next = minimum;
+              break;
+            case "End":
+              next = limit(node);
+              break;
+            case "Enter":
+              e.preventDefault();
+              reset.current();
+              return;
+            default:
+              return;
+          }
+          e.preventDefault();
+          next = Math.min(limit(node), Math.max(minimum, next));
+          setSize(node, next);
+          onResize?.(direction * (next - size));
+          commit(node);
+        }}
         {...props}
       />
     );

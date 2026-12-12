@@ -1,8 +1,8 @@
-import { SidebarItem } from '@contenox/ui';
-import { Folder, FolderOpen } from 'lucide-react';
-import type { MouseEvent, ReactNode } from 'react';
+import { SidebarItem } from "./SidebarItem";
+import { Folder, FolderOpen } from "lucide-react";
+import type { MouseEvent, ReactNode } from "react";
 
-type Props = {
+export type ProjectGroupProps = {
   title: string;
   open: boolean;
   onToggle: () => void;
@@ -12,7 +12,14 @@ type Props = {
 };
 
 /** Foldable group header (project folder or "other") with its session rows beneath. */
-export function ProjectGroup({ title, open, onToggle, actions, onContextMenu, children }: Props) {
+export function ProjectGroup({
+  title,
+  open,
+  onToggle,
+  actions,
+  onContextMenu,
+  children,
+}: ProjectGroupProps) {
   const Icon = open ? FolderOpen : Folder;
   return (
     <div className="flex flex-col gap-0.5">
@@ -22,7 +29,8 @@ export function ProjectGroup({ title, open, onToggle, actions, onContextMenu, ch
           expanded={open}
           onClick={onToggle}
           trailing={actions}
-          title={title}>
+          title={title}
+        >
           {title}
         </SidebarItem>
       </div>

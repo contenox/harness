@@ -8,6 +8,8 @@ import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import { startUiServer } from '../src/server.mjs';
 import { browserConnector } from '../src/browserConnector.mjs';
 import { createBrowserHost } from '../src/browser.mjs';
 import { createFormFixture } from './browser-form-fixture.mjs';
@@ -21,6 +23,90 @@ app
     console.error(error);
     app.exit(1);
   });
+async function checkPreviewCapture(win, id, request) {
+  const shot = (session = 'acp-doc') => request('tools/call', {
+    name: 'preview_screenshot', arguments: {},
+    _meta: { 'contenox.dev/previewSession': session },
+  });
+  assert.ok((await shot()).isError, 'no article must not capture the whole window');
+  const html = '<body style="background:red"><main data-preview-session="acp-doc" data-preview-browser="' + id +
+    '" data-preview-path="guide.mdx"><article data-markdown-preview aria-busy="false" style="position:absolute;' +
+    'left:100px;top:80px;width:210px;height:120px;background:lime;overflow:hidden">' +
+    '<aside data-alert="tip" style="height:25px"></aside>' +
+    '<aside data-alert="warning" style="margin-top:200px;height:25px"></aside></article></main></body>';
+  await win.loadURL('data:text/html,' + encodeURIComponent(html));
+  assert.ok((await shot('acp-other')).isError, 'other chats cannot capture this article');
+  const forged = await request('tools/call', { name: 'preview_screenshot', arguments: { session: 'acp-doc' } });
+  assert.ok(forged.isError, 'a tool argument cannot authorize the call');
+  for (const zoom of [1, 1.25]) {
+    win.webContents.setZoomFactor(zoom);
+    await win.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
+    const [summary, capture] = (await shot()).content;
+    assert.deepEqual(JSON.parse(summary.text).renderedCallouts, ['tip'], 'include only visible callouts');
+    assert.equal(capture.mimeType, 'image/jpeg', capture.text);
+    const image = nativeImage.createFromBuffer(Buffer.from(capture.data, 'base64'));
+    const { width, height } = image.getSize();
+    assert.ok(Math.abs(width / height - 210 / 120) < 0.04, 'only the preview is included');
+    const pixels = image.toBitmap();
+    for (let i = 0; i < pixels.length; i += 4) {
+      assert.ok(pixels[i + 1] > 210 && pixels[i + 2] < 40, 'the red surrounding UI must be absent');
+    }
+  }
+  win.webContents.setZoomFactor(1);
+  await win.webContents.executeJavaScript("document.querySelector('article').setAttribute('aria-busy', 'true')");
+  assert.ok((await shot()).isError, 'a stale draft is not shared');
+  await win.webContents.executeJavaScript("document.querySelector('article').setAttribute('aria-busy', 'false'); document.body.appendChild(document.createElement('dialog')).showModal()");
+  assert.ok((await shot()).isError, 'dialogs must not be captured');
+  await win.loadURL('data:text/html,Chat');
+  console.log('Browser MCP preview passed isolation, image crop, zoom, stale draft and dialog checks.');
+}
+
+async function checkDraftRendering(win, previewUrl, call) {
+  await win.loadURL(previewUrl);
+  const markdown = '## Invites\n\n:::tip[Before you start]\nCheck permissions.\n:::\n\n|Role|Access|\n|---|---|\n|Owner|Full|';
+  const render = async (dialect, source = markdown, page = 1, expectedBlocks = ['tip', 'table'], expectedTitle) => {
+    const { content } = await call('render_markdown', {
+      markdown: source, dialect, page, expectedBlocks, expectedTitle,
+    });
+    assert.equal(content[1]?.mimeType, 'image/jpeg', content[0]?.text);
+    const bytes = Buffer.from(content[1].data, 'base64');
+    assert.ok(bytes.length > 5000 && !nativeImage.createFromBuffer(bytes).isEmpty());
+    return JSON.parse(content[0].text);
+  };
+  const doc = await render('docusaurus');
+  assert.deepEqual(doc.alerts, ['tip']);
+  assert.deepEqual(doc.warnings, []);
+  assert.deepEqual(doc.missingBlocks, []);
+  const fake = await render('docusaurus', '## Before you start\n\n**Tip:** Check permissions.');
+  assert.deepEqual(fake.missingBlocks, ['tip', 'table']);
+  assert.match(fake.warnings.join(' '), /:::tip/);
+  assert.equal(doc.tables, 1);
+  assert.equal(doc.pages, 1);
+  const plainNote = await render('github', '> **Note**: Hello', 1, ['note']);
+  assert.deepEqual(plainNote.missingBlocks, ['note']);
+  assert.ok(plainNote.warnings.join(' ').includes('> [!NOTE]\n> Body'));
+  const props = '---\ntitle: My draft\n---\n\n';
+  const empty = await render('devto', props + 'Just prose', 1, ['disclosure']);
+  assert.deepEqual(empty.missingBlocks, ['disclosure'], 'YAML metadata is not a disclosure');
+  const dev = await render('devto', props + '{% details Try %}\n{% summary Invalid %}\nBody\n{% enddetails %}', 1, ['disclosure']);
+  assert.equal(dev.disclosures, 1);
+  assert.match(dev.result, /Needs review/);
+  assert.match(dev.warnings.join(' '), /Remove the .*summary/);
+  const separate = await render('gitlab', '## Last check\n\n> [!WARNING]\n> Body', 1, ['warning'], 'Last check');
+  assert.match(separate.warnings.join(' '), /\[!WARNING\] Last check/);
+  const titled = await render('gitlab', '> [!WARNING] Last check\n> Body', 1, ['warning'], 'Last check');
+  assert.deepEqual(titled.warnings, []);
+  const github = await render('github');
+  assert.deepEqual(github.alerts, []);
+  assert.match(github.warnings.join(' '), /:::tip/);
+  const long = await render('gitlab', '## More\n\n'.repeat(70), 2);
+  assert.ok(long.pages >= 2 && long.page === 2);
+  assert.ok((await call('render_markdown', { markdown, dialect: 'github', page: 2 })).isError);
+  assert.ok((await call('render_markdown', { markdown, dialect: 'unknown' })).isError);
+  await win.loadURL('data:text/html,Chat');
+  console.log('Browser MCP draft rendering passed dialect, layout, image and page checks.');
+}
+
 async function run() {
   const id = randomUUID();
   const endpointFile = path.join(app.getPath('userData'), 'browser', 'endpoint.json');
@@ -57,8 +143,14 @@ async function run() {
   await new Promise((resolve) => fixture.listen(0, '127.0.0.1', resolve));
   const origin = 'http://127.0.0.1:' + fixture.address().port;
   const win = new BrowserWindow({ show: false, width: 700, height: 500 });
+  const ui = await startUiServer({
+    uiDir: fileURLToPath(new URL('../../packages/harness/dist', import.meta.url)),
+    resolveTarget: () => null,
+  });
+  const previewUrl = 'http://127.0.0.1:' + ui.port + '/preview.html';
   const host = createBrowserHost({
     window: () => win,
+    isUi: url => url === previewUrl || url.startsWith('data:text/html,'),
     runtimeOrigin: () => origin,
     protectedPorts: () => [],
     endpointFile,
@@ -111,9 +203,11 @@ async function run() {
     child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
     const declared = (await request('tools/list', {})).tools;
     assert.deepEqual(Object.fromEntries(declared.map(t => [t.name, t.annotations.readOnlyHint])), {
-      navigate: false, snapshot: true, screenshot: true, click: false, type_text: false, tab_audio: true,
+      navigate: false, snapshot: true, screenshot: true, preview_screenshot: true, render_markdown: true, click: false, type_text: false, tab_audio: true,
       fill: false, select_option: false, press_key: false,
     });
+    await checkPreviewCapture(win, id, request);
+    await checkDraftRendering(win, previewUrl, call);
     assert.ok(!(await call('navigate', { url: origin })).isError);
     await checkScreenshot(); // MCP created this tab while chat was open.
     assert.match((await call('snapshot')).content[0].text, /Capture test/);
@@ -224,6 +318,7 @@ async function run() {
     clearTimeout(timeout);
     child?.kill();
     host.stop();
+    await ui.close();
     fixture.closeAllConnections();
     fixture.close();
     win.destroy();

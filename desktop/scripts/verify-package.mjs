@@ -17,7 +17,7 @@ const resources = path.join(dist, suffix);
 const runtime = path.join(resources, 'runtime', process.platform === 'win32' ? 'contenox-runtime.exe' : 'contenox-runtime');
 const ui = path.join(resources, 'ui', 'index.html');
 const asar = path.join(resources, 'app.asar');
-for (const file of [runtime, ui, asar]) {
+for (const file of [runtime, ui, path.join(resources, 'ui', 'preview.html'), asar]) {
   if (!fs.existsSync(file)) throw new Error(`missing ${file}`);
 }
 const version = execFileSync(runtime, ['version'], { encoding: 'utf8' }).trim();
@@ -55,6 +55,14 @@ try {
     const { next } = await response.json();
     assert.ok(Date.parse(next) > Date.now(), 'interval validation must return a future firing time');
     console.log('Bundled runtime validated a one-hour schedule.');
+    // A runtime can pass health and still predate the APIs used by the bundled UI.
+    // These reads work in an empty profile without a provider or a model download.
+    for (const route of ['/api/workspace-search/setup', '/api/editor/autocomplete', '/api/editor/rewrite']) {
+      const probe = await fetch(origin + route, { signal: AbortSignal.timeout(10000) });
+      assert.equal(probe.status, 200, 'Bundled runtime must support ' + route + '. Check runtime.lock.json.');
+      await probe.json();
+    }
+    console.log('Bundled runtime supports workspace search and editor tools.');
   } finally {
     child.kill();
     await closed;

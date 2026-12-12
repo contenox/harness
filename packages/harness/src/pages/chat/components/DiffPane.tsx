@@ -1,23 +1,24 @@
-import { Button, diffLinesFromTexts, DiffView, PaneFrame, SidebarItem } from '@contenox/ui';
+import { Button, diffLinesFromTexts, DiffView, SidebarItem } from '@contenox/ui';
 import { FolderOpen } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { aggregateSessionDiffs, type SessionDiffSource } from '../lib/sessionDiffs';
+import { relativeWorkspacePath } from '../lib/workspaceRoot';
 import { PaneNotice } from './PaneNotice';
 
 export interface DiffPaneProps {
   session: SessionDiffSource;
+  root: string | null;
   onOpenFile: (path: string) => void;
   canOpenFile?: (path: string) => boolean;
-  onClose: () => void;
-  /** Work-surface tab strip supplied by the session; replaces the pane title. */
-  paneTabs?: ReactNode;
 }
 
 /** Files changed in this session (first old text to last new text), list on top, diff below. */
-export function DiffPane({ session, onOpenFile, canOpenFile, onClose, paneTabs }: DiffPaneProps) {
+export function DiffPane({ session, root, onOpenFile, canOpenFile }: DiffPaneProps) {
   const { t } = useTranslation();
   const { items, toolCalls } = session;
+  const displayPath = (path: string) =>
+    relativeWorkspacePath(path, root, window.contenoxDesktop?.platform) ?? path;
   const diffs = useMemo(() => aggregateSessionDiffs({ items, toolCalls }), [items, toolCalls]);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const selected = diffs.find(d => d.path === selectedPath) ?? diffs[0] ?? null;
@@ -28,13 +29,12 @@ export function DiffPane({ session, onOpenFile, canOpenFile, onClose, paneTabs }
   );
 
   return (
-    <PaneFrame
-      title={paneTabs ? undefined : t('panes.diff')}
-      tabs={paneTabs}
-      onClose={onClose}
-      closeLabel={t('panes.close')}
-      actions={
-        selected && (
+    <div className="min-h-0 flex-1 overflow-auto p-3">
+      {selected && (
+        <div className="mb-1 flex items-center justify-between px-2">
+          <span className="text-text-muted text-xs font-medium">
+            {t('panes.diff_list_label')} · {diffs.length}
+          </span>
           <span title={openable ? undefined : t('workspace.file_outside_project')}>
             <Button
               type="button"
@@ -46,8 +46,8 @@ export function DiffPane({ session, onOpenFile, canOpenFile, onClose, paneTabs }
               {t('panes.diff_open_file')}
             </Button>
           </span>
-        )
-      }>
+        </div>
+      )}
       {selected ? (
         <>
           <nav aria-label={t('panes.diff_list_label')} className="mb-3 max-h-48 overflow-y-auto">
@@ -58,15 +58,15 @@ export function DiffPane({ session, onOpenFile, canOpenFile, onClose, paneTabs }
                 title={d.path}
                 meta={d.changes > 1 ? t('panes.diff_changes', { count: d.changes }) : undefined}
                 onClick={() => setSelectedPath(d.path)}>
-                {d.path}
+                {displayPath(d.path)}
               </SidebarItem>
             ))}
           </nav>
-          <DiffView filePath={selected.path} lines={lines} />
+          <DiffView filePath={displayPath(selected.path)} lines={lines} />
         </>
       ) : (
         <PaneNotice>{t('panes.diff_empty')}</PaneNotice>
       )}
-    </PaneFrame>
+    </div>
   );
 }

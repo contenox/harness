@@ -18,3 +18,12 @@ export function useMediaQuery(query: string): boolean {
 
   return useSyncExternalStore(subscribe, getSnapshot, () => false);
 }
+
+/** The project tree docks beside the work area at the same width in both layouts. */
+export function useWideWorkspace() {
+  return useMediaQuery('(min-width: 1024px)');
+}
+
+export function useToolDock() {
+  return useMediaQuery('(min-width: 1024px) and (min-height: 640px)');
+}

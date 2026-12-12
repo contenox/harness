@@ -1,6 +1,7 @@
 import { EmptyState, ErrorState, GridLayout, LoadingState, Section } from '@contenox/ui';
 import { t } from 'i18next';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   useBackends,
   useCreateBackend,
@@ -88,6 +89,11 @@ export default function BackendsSection() {
       </div>
 
       <div className="order-1 space-y-6 @4xl:sticky @4xl:top-4 @4xl:order-2 @4xl:self-start">
+        {!editingBackend && (
+          <Link className="text-link text-sm hover:underline" to="?tab=providers">
+            {t('backends.connect_cloud')}
+          </Link>
+        )}
         <BackendForm
           editingBackend={editingBackend}
           onCancel={resetForm}

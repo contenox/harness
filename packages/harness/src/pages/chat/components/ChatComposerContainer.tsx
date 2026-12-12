@@ -15,6 +15,7 @@ import { ComposerImageAttachments, ImageAttachmentNoticeView } from './ComposerI
 import { MentionMenu } from './MentionMenu';
 
 export interface ChatComposerContainerProps {
+  revealConversation?: () => void;
   appendQuote?: RefObject<((value: string) => void) | null>;
   files: ComposerFiles;
   availableCommands: AvailableCommand[];
@@ -41,6 +42,7 @@ export interface ChatComposerContainerProps {
  */
 export function ChatComposerContainer({
   appendQuote,
+  revealConversation,
   files,
   availableCommands,
   configOptions,
@@ -74,12 +76,18 @@ export function ChatComposerContainer({
     if (!appendQuote) return;
     appendQuote.current = value => {
       setDraft(old => (old ? old + '\n\n' + value : value));
-      composerRef.current?.querySelector('textarea')?.focus();
+      const input = composerRef.current?.querySelector('textarea');
+      if (input && !input.getClientRects().length && revealConversation) {
+        revealConversation();
+        requestAnimationFrame(() => input.focus());
+      } else {
+        input?.focus();
+      }
     };
     return () => {
       appendQuote.current = null;
     };
-  }, [appendQuote, setDraft]);
+  }, [appendQuote, setDraft, revealConversation]);
   const { imageAttachments, audioAttachments, slashMenu, mentionMenu } = c;
   const { addFiles: addImages } = imageAttachments;
   const { addFiles: addAudio, startRecording } = audioAttachments;
@@ -104,7 +112,7 @@ export function ChatComposerContainer({
   return (
     <div
       ref={composerRef}
-      className="relative px-3 pb-3 sm:px-4"
+      className="@container/composer relative px-3 pb-3 sm:px-4"
       onDrop={imageAttachments.handleDrop}
       onDragOver={imageAttachments.handleDragOver}>
       {menu}
@@ -176,6 +184,7 @@ export function ChatComposerContainer({
           </>
         }
         textareaProps={{
+          className: 'field-sizing-content',
           onKeyDown: c.handleKeyDown,
           onKeyUp: c.trackCaret,
           onClick: c.trackCaret,

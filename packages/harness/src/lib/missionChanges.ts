@@ -1,4 +1,5 @@
 import type { TranslationKey } from '../i18n';
+import { markdownExtensions } from './markdownDocument';
 import type { MissionChangeStatus, MissionChangedFile } from './types';
 
 export const CHANGE_STATUS_BADGE_VARIANT: Record<
@@ -57,8 +58,7 @@ const EXT_LANGUAGE: Record<string, string> = {
   yaml: 'yaml',
   toml: 'toml',
   ini: 'ini',
-  md: 'markdown',
-  markdown: 'markdown',
+  ...Object.fromEntries(markdownExtensions.split(' ').map(ext => [ext, 'markdown'])),
   html: 'html',
   htm: 'html',
   css: 'css',

@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
-import { useMediaQuery } from '../../../hooks/useMediaQuery';
+import { useWideWorkspace } from '../../../hooks/useMediaQuery';
 import type { PaneKind } from '../lib/panes';
 import { RightPaneRegion } from './RightPaneRegion';
 
 export interface ChatSessionViewProps {
-  hidden?: boolean;
+  onMinimize: () => void;
+  editorFirst?: boolean;
+  showingAssistant?: boolean;
   header: ReactNode;
   workspaceTree?: ReactNode;
   transcript: ReactNode;
@@ -15,7 +17,9 @@ export interface ChatSessionViewProps {
 
 /** Layout only: banners on top, the workspace column on the left, transcript + composer in the middle, the optional pane on the right. */
 export function ChatSessionView({
-  hidden = false,
+  onMinimize,
+  editorFirst = false,
+  showingAssistant,
   header,
   workspaceTree,
   transcript,
@@ -23,14 +27,20 @@ export function ChatSessionView({
   pane,
   paneContent,
 }: ChatSessionViewProps) {
-  const showWorkspace = useMediaQuery('(min-width: 1280px)');
+  const wide = useWideWorkspace();
 
   return (
-    <div className={hidden ? 'hidden' : 'bg-app flex h-full min-h-0 flex-col'}>
+    <div className="bg-app flex h-full min-h-0 flex-col">
       {header}
       <div className="flex min-h-0 flex-1">
-        {showWorkspace && workspaceTree}
-        <RightPaneRegion pane={pane} paneContent={paneContent} className="flex-1">
+        {wide && workspaceTree}
+        <RightPaneRegion
+          editorFirst={editorFirst}
+          showingAssistant={showingAssistant}
+          onMinimize={onMinimize}
+          pane={pane}
+          paneContent={paneContent}
+          className="flex-1">
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             {transcript}
             {composer}

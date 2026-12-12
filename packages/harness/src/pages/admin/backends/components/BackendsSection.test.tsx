@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import i18n from '../../../../i18n';
 import { backendKeys } from '../../../../lib/queryKeys';
@@ -41,7 +42,11 @@ function erroredClient(): QueryClient {
 
 function renderSection(client: QueryClient): string {
   return renderToStaticMarkup(
-    createElement(QueryClientProvider, { client }, createElement(BackendsSection)),
+    createElement(
+      MemoryRouter,
+      null,
+      createElement(QueryClientProvider, { client }, createElement(BackendsSection)),
+    ),
   );
 }
 

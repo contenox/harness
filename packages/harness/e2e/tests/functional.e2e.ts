@@ -93,7 +93,11 @@ test('R01 first start: an empty home shows the setup wizard and no runtime error
   const uiP = runtimePort() + 11;
   const home = tempDir('e2e-empty-');
   const logFile = path.join(home, 'serve.log');
-  startRuntime({ home, work: path.join(home, 'work'), port: runtimeP, logFile });
+  const work = path.join(home, 'work');
+  fs.mkdirSync(work, { recursive: true });
+  const offline = path.join(work, 'First draft.md');
+  fs.writeFileSync(offline, '# My draft');
+  startRuntime({ home, work, port: runtimeP, logFile });
   startUiServer(uiP, `http://127.0.0.1:${runtimeP}`);
   try {
     await waitForHealth(`http://127.0.0.1:${runtimeP}`);
@@ -108,6 +112,13 @@ test('R01 first start: an empty home shows the setup wizard and no runtime error
 
     const backends = await api(page.request, 'GET', '/api/backends');
     expect(backends.status).toBe(200);
+    await page.getByRole('button', { name: 'Start writing' }).click();
+    await page.getByRole('button', { name: 'First draft.md', exact: true }).click();
+    await page.locator('.writing-page .view-line').first().click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.insertText(' saved offline');
+    await page.keyboard.press('Control+s');
+    await expect.poll(() => fs.readFileSync(offline, 'utf8')).toBe('# My draft saved offline');
     const log = fs.readFileSync(logFile, 'utf8');
     expect(log).not.toMatch(/\b(ERROR|ERR|panic|fatal)\b/);
   } finally {
@@ -187,6 +198,27 @@ test('R03 providers: empty base URL or unknown type is refused and nothing is sa
     .map(item => item.name)
     .sort();
   expect(after).toEqual(before);
+});
+
+test('backend setup shows the saved provider type and links to cloud credentials', async ({
+  page,
+}) => {
+  const backend = {
+    id: 'existing-bedrock',
+    name: 'AWS account',
+    type: 'bedrock',
+    baseUrl: 'us-east-1',
+    models: [],
+    pulledModels: [],
+  };
+  await page.route('**/api/backends', route => route.fulfill({ json: [backend] }));
+  await page.goto('/#/backends?tab=backends');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: /Backend Type/ })).toHaveValue('bedrock');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('link', { name: 'Connect a cloud provider' }).click();
+  await page.getByRole('button', { name: /^AWS Bedrock/ }).click();
+  await expect(page.getByText(/Already signed in with the AWS CLI/)).toBeVisible();
 });
 
 test('R06 chat: the answer renders and thinking stays collapsed, never as a raw tag', async ({

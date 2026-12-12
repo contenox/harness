@@ -53,6 +53,9 @@ if [ "$OS" = "windows" ]; then
   # would leak the seeded config into the developer's real profile.
   USERPROFILE=$(cygpath -w "$TMP_HOME")
   export USERPROFILE
+  # Playwright also creates projects through os.tmpdir(). Keep them in the
+  # disposable home on the same volume as the runtime and its workspaces.
+  export TEMP="$USERPROFILE" TMP="$USERPROFILE"
 fi
 WORK_DIR="$TMP_HOME/work"
 mkdir -p "$WORK_DIR"
@@ -106,6 +109,8 @@ JSON
   "$BIN" config set default-provider scripted-test >/dev/null
   "$BIN" config set default-model scripted-ui >/dev/null
 )
+
+export CONTENOX_WRITING_E2E_WORKSPACE="$WORK_DIR"
 
 # A workspace with a little content, so the workbench capture shows a real tree
 # and a preview rather than an empty pane. These are the files `/api/files`

@@ -43,6 +43,7 @@ export function ConfigFileEditor({
         <p className="text-text-muted text-xs break-all">{document.path}</p>
         <Suspense fallback={<p>{t('workspace.loading')}</p>}>
           <MonacoView
+            cwd={scope.workspace}
             path={document.path}
             value={text}
             onChange={setText}

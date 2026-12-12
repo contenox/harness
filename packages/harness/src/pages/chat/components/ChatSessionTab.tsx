@@ -1,31 +1,25 @@
-import { Button } from '@contenox/ui';
-import { Globe } from 'lucide-react';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { usePaletteWorkspace } from '../../../components/palette/paletteWorkspace';
 import { setActiveChatPaneKey } from '../../../hooks/chatPaneStore';
-import { useBrowserRegistration } from '../../../hooks/useConnectors';
-import { browserWorkspaceCovers } from '../../../lib/browserWorkspace';
 import { SelectionQuote } from '../../../lib/selectionQuote';
-import { BrowserPane } from '../../BrowserPage';
+import { useWritingPreferences } from '../../../lib/writingPreferences';
 import { WorkspaceMediaDialog } from '../../media/WorkspaceMediaDialog';
 import { useChatSession } from '../hooks/useChatSession';
+import { useWorkspaceBrowser } from '../hooks/useWorkspaceBrowser';
 import { ChatComposerContainer } from './ChatComposerContainer';
 import { ChatSessionView } from './ChatSessionView';
 import { ProjectChip } from './ComposerChips';
 import { ComposerFooterEnd } from './ComposerFooter';
-import { DiffPane } from './DiffPane';
-import { FilesPane } from './FilesPane';
-import { PaneTabs } from './PaneTabs';
-import { SearchPane } from './SearchPane';
 import { SessionConnectorsDialog } from './SessionConnectorsDialog';
 import { SessionHeaderArea } from './SessionHeaderArea';
-import { TerminalPane } from './TerminalPane';
 import { TranscriptArea } from './TranscriptArea';
 import { WorkspaceColumn } from './WorkspaceColumn';
+import { WorkspaceViews } from './WorkspaceViews';
 
 export interface ChatSessionTabProps {
   sessionId: string | null;
   active?: boolean;
+  chatSetup?: ReactNode;
   onSessionCreated: (sessionId: string) => void;
 }
 
@@ -36,9 +30,16 @@ export interface ChatSessionTabProps {
 export const ChatSessionTab = memo(function ChatSessionTab({
   sessionId,
   active = true,
+  chatSetup,
   onSessionCreated,
 }: ChatSessionTabProps) {
   const chat = useChatSession(sessionId, onSessionCreated, active);
+  const { dispatchPane } = chat;
+  const editorFirst = useWritingPreferences().layout === 'editor';
+  const revealConversation = useCallback(
+    () => dispatchPane(editorFirst ? { type: 'assistant', open: true } : { type: 'close' }),
+    [dispatchPane, editorFirst],
+  );
   const appendQuote = useRef<((value: string) => void) | null>(null);
   const quote = useCallback((path: string, first: number, last: number, text: string) => {
     appendQuote.current?.(
@@ -58,17 +59,16 @@ export const ChatSessionTab = memo(function ChatSessionTab({
   useEffect(() => {
     if (active) setActiveChatPaneKey(chat.paneKey);
   }, [active, chat.paneKey]);
-  const { session, workspaceRoot, paneState, closePane } = chat;
-  const [search, setSearch] = useSearchParams();
-  const { data: browser } = useBrowserRegistration(active);
-  const browserId = browserWorkspaceCovers(
-    browser?.workspace,
+  const { session, workspaceRoot, paneState } = chat;
+  const browserId = useWorkspaceBrowser(active, workspaceRoot, dispatchPane);
+  usePaletteWorkspace(
+    active,
     workspaceRoot,
-    globalThis.window?.contenoxDesktop?.platform,
-  )
-    ? browser?.id
-    : undefined;
-  const showingBrowser = active && !!browserId && search.get('browser') === browserId;
+    chat.files.files,
+    chat.openFile,
+    dispatchPane,
+    browserId,
+  );
   const ready = chat.workspaceStatus === 'ready';
   const [mediaRoot, setMediaRoot] = useState<string | null>(null);
   const [connectorsOpen, setConnectorsOpen] = useState(false);
@@ -89,15 +89,6 @@ export const ChatSessionTab = memo(function ChatSessionTab({
     ),
     [workspaceRoot, chat.onEmptyChat, chat.stagedExternalAgent, chat.selectProject],
   );
-  function showChat() {
-    setSearch(
-      params => {
-        params.delete('browser');
-        return params;
-      },
-      { replace: true },
-    );
-  }
   const footerEnd = useMemo(
     () => (
       <ComposerFooterEnd
@@ -111,68 +102,63 @@ export const ChatSessionTab = memo(function ChatSessionTab({
     [session.usage, session.userMessages, chat.chipOptions, chat.changeConfig, chat.refreshCatalog],
   );
 
-  const paneTabs = paneState.pane ? (
-    <PaneTabs
-      active={paneState.pane}
-      onSelect={pane => chat.dispatchPane({ type: 'show', pane })}
-    />
-  ) : null;
-
-  const paneContent =
-    paneState.pane === 'terminal' ? (
-      <TerminalPane
-        sessionId={sessionId}
-        cwd={workspaceRoot}
-        agentOutputAvailable={(session.terminal?.text?.length ?? 0) > 0}
-        onClose={closePane}
-        paneTabs={paneTabs}
+  const showingAssistant = editorFirst && !!paneState.assistant;
+  const pane =
+    (paneState.pane === 'browser' && !browserId ? null : paneState.pane) ??
+    (editorFirst ? 'files' : null);
+  useEffect(() => {
+    // Opening a conversation or receiving a permission request must reveal its controls.
+    if (
+      editorFirst &&
+      active &&
+      (session.pendingPermission ||
+        (sessionId &&
+          paneState.assistant === undefined &&
+          !paneState.pane &&
+          !paneState.activeFile))
+    )
+      revealConversation();
+  }, [
+    editorFirst,
+    active,
+    session.pendingPermission,
+    sessionId,
+    paneState.pane,
+    paneState.assistant,
+    paneState.activeFile,
+    revealConversation,
+  ]);
+  const paneContent = (
+    <SelectionQuote.Provider value={quote}>
+      <WorkspaceViews
+        chat={chat}
+        pane={pane}
+        editorFirst={editorFirst}
+        browserId={browserId}
+        visible={active}
       />
-    ) : paneState.pane === 'files' ? (
-      <SelectionQuote.Provider value={quote}>
-        <FilesPane
-          root={workspaceRoot}
-          files={chat.files}
-          state={paneState}
-          dispatch={chat.dispatchPane}
-          onOpenFile={chat.openFile}
-          onClose={closePane}
-          paneTabs={paneTabs}
-        />
-      </SelectionQuote.Provider>
-    ) : paneState.pane === 'search' ? (
-      <SearchPane
-        root={workspaceRoot}
-        files={chat.files}
-        onOpenFile={chat.openFile}
-        onClose={closePane}
-        paneTabs={paneTabs}
-      />
-    ) : paneState.pane === 'diff' ? (
-      <DiffPane
-        session={session}
-        onOpenFile={chat.openFile}
-        canOpenFile={chat.canOpenFile}
-        onClose={closePane}
-        paneTabs={paneTabs}
-      />
-    ) : null;
+    </SelectionQuote.Provider>
+  );
 
   return (
     <>
-      {showingBrowser && <BrowserPane id={browserId} onChat={showChat} onClosed={showChat} />}
       <ChatSessionView
-        hidden={showingBrowser}
-        pane={paneState.pane}
+        onMinimize={() => dispatchPane({ type: 'assistant', open: false })}
+        showingAssistant={showingAssistant}
+        editorFirst={editorFirst}
+        pane={pane}
         paneContent={paneContent}
         workspaceTree={
-          <WorkspaceColumn
-            root={workspaceRoot}
-            files={chat.files}
-            selectedFilePath={paneState.activeFile}
-            onOpenFile={chat.openFile}
-            onPathMoved={(from, to) => chat.dispatchPane({ type: 'movePath', from, to })}
-            onPathDeleted={path => chat.dispatchPane({ type: 'closeUnder', path })}
-          />
+          active && (
+            <WorkspaceColumn
+              root={workspaceRoot}
+              files={chat.files}
+              selectedFilePath={paneState.activeFile}
+              onOpenFile={chat.openFile}
+              onPathMoved={(from, to) => chat.dispatchPane({ type: 'movePath', from, to })}
+              onPathDeleted={path => chat.dispatchPane({ type: 'closeUnder', path })}
+            />
+          )
         }
         header={
           <SessionHeaderArea
@@ -184,60 +170,46 @@ export const ChatSessionTab = memo(function ChatSessionTab({
           />
         }
         transcript={
-          <TranscriptArea
-            session={session}
-            agentName={chat.attributionAgentName}
-            stagedAgent={chat.stagedAgentTitle}
-            onRespondPermission={chat.respondPermission}
-            onOpenFile={chat.openFile}
-            canOpenFile={chat.canOpenFile}
-            onOpenSettings={chat.openSettings}
-          />
+          chatSetup ?? (
+            <TranscriptArea
+              editorFirst={editorFirst}
+              session={session}
+              agentName={chat.attributionAgentName}
+              stagedAgent={chat.stagedAgentTitle}
+              onRespondPermission={chat.respondPermission}
+              onOpenFile={chat.openFile}
+              canOpenFile={chat.canOpenFile}
+              onOpenSettings={chat.openSettings}
+            />
+          )
         }
         composer={
-          <ChatComposerContainer
-            appendQuote={appendQuote}
-            files={chat.files}
-            availableCommands={chat.availableCommands}
-            configOptions={chat.configOptions}
-            isPrompting={session.isPrompting}
-            onSteer={chat.steer}
-            disabled={
-              (session.pendingPermission != null && !chat.steer) || (!session.isPrompting && !ready)
-            }
-            ready={ready}
-            imagesSupported={chat.imagesSupported}
-            audioSupported={chat.audioSupported}
-            projectChip={
-              <>
-                {projectChip}
-                {browserId && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="xs"
-                    onClick={() => {
-                      setSearch(
-                        params => {
-                          params.set('browser', browserId);
-                          return params;
-                        },
-                        { replace: true },
-                      );
-                    }}>
-                    <Globe size={14} aria-hidden /> Browser
-                  </Button>
-                )}
-              </>
-            }
-            footerEnd={footerEnd}
-            onSubmit={chat.submit}
-            onCancel={chat.cancel}
-            onOpenMedia={workspaceRoot ? () => setMediaRoot(workspaceRoot) : undefined}
-            onOpenConnectors={
-              chat.sessionAgentName == null ? () => setConnectorsOpen(true) : undefined
-            }
-          />
+          chatSetup ? null : (
+            <ChatComposerContainer
+              appendQuote={appendQuote}
+              revealConversation={revealConversation}
+              files={chat.files}
+              availableCommands={chat.availableCommands}
+              configOptions={chat.configOptions}
+              isPrompting={session.isPrompting}
+              onSteer={chat.steer}
+              disabled={
+                (session.pendingPermission != null && !chat.steer) ||
+                (!session.isPrompting && !ready)
+              }
+              ready={ready}
+              imagesSupported={chat.imagesSupported}
+              audioSupported={chat.audioSupported}
+              projectChip={projectChip}
+              footerEnd={footerEnd}
+              onSubmit={chat.submit}
+              onCancel={chat.cancel}
+              onOpenMedia={workspaceRoot ? () => setMediaRoot(workspaceRoot) : undefined}
+              onOpenConnectors={
+                chat.sessionAgentName == null ? () => setConnectorsOpen(true) : undefined
+              }
+            />
+          )
         }
       />
       {active && mediaRoot && mediaRoot === workspaceRoot && (

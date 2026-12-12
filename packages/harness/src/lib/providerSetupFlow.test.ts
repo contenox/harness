@@ -99,6 +99,30 @@ describe('setupReducer', () => {
 });
 
 describe('runSetup', () => {
+  it.each([
+    ['bedrock', '{', 'providers.file_invalid_json'],
+    ['vertex-google', '"' + 'x'.repeat(65536) + '"', 'providers.file_too_large'],
+  ] as const)(
+    'rejects invalid pasted credentials before saving %s',
+    async (provider, text, error) => {
+      const { deps, events, common } = makeDeps();
+      await runSetup({
+        ...common,
+        setup: getCloudProviderSetup(provider),
+        values: {
+          baseUrl: provider === 'bedrock' ? 'us-east-1' : 'https://example.com',
+          credentialsJson: text,
+        },
+        connectionId: 'existing',
+        secretStored: true,
+      });
+      expect(deps.patch).not.toHaveBeenCalled();
+      expect(deps.create).not.toHaveBeenCalled();
+      expect(deps.check).not.toHaveBeenCalled();
+      expect(events).toMatchObject([{ type: 'failed', fieldErrors: { credentialsJson: error } }]);
+    },
+  );
+
   it('creates, verifies, and only then reports success', async () => {
     const { deps, events, common } = makeDeps();
     const result = await runSetup({

@@ -41,6 +41,46 @@ describe('paneReducer', () => {
     expect(s).toMatchObject({ files: [], activeFile: null, pane: 'files' });
   });
 
+  it('keeps canvas views separate from files and the terminal when opening chat', () => {
+    let state = paneReducer(initialPaneState, { type: 'openFile', path: 'search' });
+    state = paneReducer(state, { type: 'show', pane: 'search' });
+    state = paneReducer(state, { type: 'dockTerminal', open: true });
+    state = paneReducer(state, { type: 'show', pane: 'diff' });
+    state = paneReducer(state, { type: 'assistant', open: true });
+    expect(state).toMatchObject({
+      pane: 'diff',
+      views: ['search', 'diff'],
+      terminalOpen: true,
+      assistant: true,
+      activeFile: 'search',
+    });
+    state = paneReducer(state, { type: 'focusFile', path: 'search' });
+    expect(state.pane).toBe('files');
+    state = paneReducer(state, { type: 'show', pane: 'search' });
+    state = paneReducer(state, { type: 'show', pane: 'browser' });
+    expect(state.views).toEqual(['search', 'diff', 'browser']);
+    state = paneReducer(state, { type: 'closeView', view: 'diff' });
+    expect(state.pane).toBe('browser');
+    state = paneReducer(state, { type: 'closeView', view: 'browser' });
+    expect(state).toMatchObject({
+      pane: 'files',
+      views: ['search'],
+      terminalOpen: true,
+      assistant: true,
+      activeFile: 'search',
+    });
+  });
+
+  it('brings a requested canvas tab back from a maximized terminal', () => {
+    let state = paneReducer(initialPaneState, { type: 'show', pane: 'search' });
+    state = paneReducer(state, { type: 'dockTerminal', open: true });
+    state = paneReducer(state, { type: 'maximize', part: 'tools' });
+    state = paneReducer(state, { type: 'show', pane: 'search' });
+    expect(state.maximized).toBeUndefined();
+    expect(state.terminalOpen).toBe(true);
+    expect(state.views).toEqual(['search']);
+  });
+
   it('focusFile ignores unknown paths', () => {
     const s = paneReducer(initialPaneState, { type: 'openFile', path: 'a' });
     expect(paneReducer(s, { type: 'focusFile', path: 'zzz' })).toBe(s);

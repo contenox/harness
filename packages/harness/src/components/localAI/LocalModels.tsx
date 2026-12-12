@@ -34,6 +34,7 @@ import {
   type MediaTarget,
   type ModelOperation,
 } from '../../lib/localAI';
+import { setupKeys } from '../../lib/queryKeys';
 import { LocalAIStatus } from './LocalAIStatus';
 
 import { MediaRoleControl } from './MediaRoleControl';
@@ -42,9 +43,11 @@ import { ModelProgress } from './ModelProgress';
 
 export function LocalModels({
   onboarding = false,
+  searchSetup = false,
   onBack,
 }: {
   onboarding?: boolean;
+  searchSetup?: boolean;
   onBack: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -63,7 +66,9 @@ export function LocalModels({
   const hardware = useQuery({
     queryKey: localAI.keys.hardware,
     queryFn: localAI.hardware,
-    enabled: false,
+    enabled: !inventory,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
     retry: false,
   });
   const progress = useQuery({
@@ -105,13 +110,31 @@ export function LocalModels({
     if (!finished || handled.current === finished.id) return;
     handled.current = finished.id;
     void cache.invalidateQueries({ queryKey: modelKey });
-    if (finished.phase === 'done') refreshSetup();
+    if (finished.phase === 'done') {
+      refreshSetup();
+      if (finished.action === 'use-embedding')
+        void cache.invalidateQueries({ queryKey: setupKeys.workspaceSearch() });
+    }
   }, [finished, cache, refreshSetup, modelKey]);
   const installed = (models.data ?? []).filter(m => m.installed);
   const size = (bytes: number) => modelSize(bytes, i18n.language);
   const matches = (m: LocalModel) =>
     (m.label + ' ' + m.name).toLowerCase().includes(filter.trim().toLowerCase());
   const rec = models.data?.find(m => m.name === hardware.data?.recommendation);
+  const searchModel =
+    installed.find(m => m.searchEnabled) ??
+    models.data?.find(m => m.name === hardware.data?.embeddingRecommendation);
+  const searchAction = (m: LocalModel) =>
+    m.searchEnabled ? (
+      <span className="text-sm">{t('localAI.searchEnabled')}</span>
+    ) : (
+      <Button
+        size="sm"
+        disabled={locked}
+        onClick={() => start.mutate({ model: m.name, action: 'use-embedding' })}>
+        {t(m.installed ? 'localAI.enableSearch' : 'localAI.downloadSearch')}
+      </Button>
+    );
   const error = start.error || cancel.error || models.error || progress.error || hardware.error;
   const row = (m: LocalModel) => (
     <SettingsRow
@@ -129,6 +152,7 @@ export function LocalModels({
       trailing={m.primary ? t('localAI.primary') : m.assigned ? t('localAI.assigned') : undefined}>
       <div className="flex flex-wrap items-center gap-2">
         {m.mediaError && <InlineNotice variant="error">{m.mediaError}</InlineNotice>}
+        {m.embedding && searchAction(m)}
         {m.installed && m.pipeline && !m.mediaError && (
           <MediaRoleControl
             model={m}
@@ -144,7 +168,7 @@ export function LocalModels({
             {t(m.installed ? 'localAI.useChat' : 'localAI.downloadUse')}
           </Button>
         )}
-        {!m.installed && (
+        {!m.installed && !m.embedding && (
           <Button
             size="sm"
             variant={m.chat ? 'outline' : 'primary'}
@@ -187,9 +211,11 @@ export function LocalModels({
       case 'download':
         return t(value.action === 'import' ? 'localAI.importing' : 'localAI.downloading');
       case 'verify':
+        if (value.action === 'use-embedding') return t('localAI.verifySearch');
         if (value.action === 'use-media') return t('mediaGeneration.checkRole');
         return t('localAI.verify');
       case 'done':
+        if (value.action === 'use-embedding') return t('localAI.searchEnabled');
         if (value.action === 'import') return t('localAI.imported');
         if (value.action === 'use-media') return t('mediaGeneration.roleActive');
         return t(value.action === 'use' ? 'localAI.doneUse' : 'localAI.doneDownload');
@@ -271,7 +297,11 @@ export function LocalModels({
               ) : (
                 <div className="space-y-2">
                   <InlineNotice variant="error" role="alert">
-                    {t(`localAI.failures.${op.failure ?? 'verify'}`)}
+                    {t(
+                      op.action === 'use-embedding' && op.failure === 'verify'
+                        ? 'localAI.searchVerifyFailed'
+                        : `localAI.failures.${op.failure ?? 'verify'}`,
+                    )}
                   </InlineNotice>
                   <details className="text-text-muted text-xs">
                     <summary className="cursor-pointer">{t('localAI.details')}</summary>
@@ -326,7 +356,8 @@ export function LocalModels({
               </Button>
             </div>
           </Panel>
-          {hardware.data &&
+          {!searchSetup &&
+            hardware.data &&
             (rec ? (
               <Panel variant="surface">
                 <div className="space-y-3">
@@ -345,6 +376,24 @@ export function LocalModels({
             ) : (
               <P variant="muted">{t('localAI.none')}</P>
             ))}
+          {hardware.data && models.data && (
+            <Panel variant="surface">
+              <div className="space-y-3">
+                <H2>{t('localAI.workspaceSearch')}</H2>
+                <P variant="muted">
+                  {t(searchModel ? 'localAI.searchHelp' : 'localAI.searchNoFit')}
+                </P>
+                {searchModel && (
+                  <>
+                    <p className="text-sm">
+                      {searchModel.label} · {size(searchModel.bytes)}
+                    </p>
+                    {searchAction(searchModel)}
+                  </>
+                )}
+              </div>
+            </Panel>
+          )}
           {installed.length > 0 && group(t('localAI.installed'), installed, '')}
           <Button className="self-start" variant="text" onClick={() => setInventory(true)}>
             {t('localAI.browse')}

@@ -1,4 +1,4 @@
-import { IconButton, SidebarSection, Span, Spinner } from '@contenox/ui';
+import { IconButton, ProjectGroup, SidebarSection, Span, Spinner } from '@contenox/ui';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -8,7 +8,6 @@ import { projectName } from '../../lib/workspaceRoots';
 import { OTHER_GROUP_KEY } from './collapsedGroups';
 import { OtherSessionsGroup } from './OtherSessionsGroup';
 import { ProjectActions } from './ProjectActions';
-import { ProjectGroup } from './ProjectGroup';
 import type { SessionGroups } from './sessionGroups';
 import { SessionList } from './SessionList';
 

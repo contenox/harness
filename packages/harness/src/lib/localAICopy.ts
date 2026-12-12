@@ -24,7 +24,8 @@ export const localAIEnglish = {
   importUrl: 'HTTPS URL of the GGUF file',
   importTokenHint:
     'Optional for public models. A read token goes to the selected HTTPS origin for this download only.',
-  importBundleError: 'Choose one GGUF model or an OpenVINO folder containing an XML/BIN pair or a media pipeline with model_index.json.',
+  importBundleError:
+    'Choose one GGUF model or an OpenVINO folder containing an XML/BIN pair or a media pipeline with model_index.json.',
   importSourceError:
     'Check the repository, revision and GGUF filename. Use an HTTPS address without embedded credentials or query parameters.',
   importNameUsed: 'Choose a name that is available in the inventory.',
@@ -36,7 +37,23 @@ export const localAIEnglish = {
   use: 'Use local AI',
   short: 'Run models on this computer.',
   setup: 'Set up local AI',
-  detectDesc: 'Check your available memory to find a chat model for this computer.',
+  detectDesc: 'Check which models fit this computer for chat and workspace search.',
+  workspaceSearch: 'Search my workspace',
+  searchHelp:
+    'Your assistant finds and cites passages in the files you select. Edit .contenox/index.include to change which files the next search indexes.',
+  enableSearch: 'Enable workspace search',
+  pauseSearch: 'Pause search',
+  searchProvider: 'Embedding model',
+  searchConnect: 'Connect a provider with an embedding model, or choose one for this computer.',
+  chooseLocalSearch: 'Choose a model for this computer',
+  remoteSearchHelp:
+    'When your assistant searches, Contenox sends eligible file passages and the search question to {{provider}} for embedding. The first search builds the index. Later searches update changed files.',
+  searchVerifyFailed:
+    'The model could not retrieve a matching test passage. Check the model details and try again.',
+  downloadSearch: 'Download and enable search',
+  searchEnabled: 'Workspace search enabled',
+  verifySearch: 'Testing the embedding model…',
+  searchNoFit: 'No curated search model fits the detected hardware.',
   detect: 'Detect my hardware',
   detectAgain: 'Check again',
   device: 'Available for inference',
@@ -143,8 +160,24 @@ export const localAIGerman: typeof localAIEnglish = {
   use: 'Lokale KI nutzen',
   short: 'Modelle auf diesem Computer ausführen.',
   setup: 'Lokale KI einrichten',
-  detectDesc:
-    'Prüfe den verfügbaren Speicher, um ein passendes Chatmodell für diesen Computer zu finden.',
+  detectDesc: 'Prüfe, welche Modelle für Chat und Arbeitsbereichssuche auf diesen Computer passen.',
+  workspaceSearch: 'Meinen Arbeitsbereich durchsuchen',
+  searchHelp:
+    'Dein Assistent findet und zitiert Passagen aus den ausgewählten Dateien. In .contenox/index.include legst du fest, welche Dateien die nächste Suche indexiert.',
+  enableSearch: 'Arbeitsbereichssuche aktivieren',
+  pauseSearch: 'Suche pausieren',
+  searchProvider: 'Embedding-Modell',
+  searchConnect:
+    'Verbinde einen Anbieter mit einem Embedding-Modell oder wähle ein Modell für diesen Computer.',
+  chooseLocalSearch: 'Modell für diesen Computer auswählen',
+  remoteSearchHelp:
+    'Bei einer Suche sendet Contenox die berücksichtigten Dateipassagen und die Suchfrage zur Einbettung an {{provider}}. Die erste Suche erstellt den Index. Weitere Suchen übernehmen Dateiänderungen.',
+  searchVerifyFailed:
+    'Das Modell konnte die passende Testpassage nicht finden. Prüfe die Modelldetails und versuche es erneut.',
+  downloadSearch: 'Laden und Suche aktivieren',
+  searchEnabled: 'Arbeitsbereichssuche aktiviert',
+  verifySearch: 'Embedding-Modell wird getestet…',
+  searchNoFit: 'Für die erkannte Hardware ist kein passendes kuratiertes Suchmodell verfügbar.',
   detect: 'Meine Hardware erkennen',
   detectAgain: 'Erneut prüfen',
   device: 'Für Inferenz verfügbar',

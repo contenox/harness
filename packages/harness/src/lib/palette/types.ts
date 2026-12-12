@@ -4,6 +4,7 @@ import type { SessionInfo } from '../acp';
 import type { Agent, FleetEntry, HITLApproval, Mission, WorkspaceRoot } from '../types';
 
 export type PaletteItemType =
+  | 'file'
   | 'action'
   | 'mission'
   | 'agent'

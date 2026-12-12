@@ -12,6 +12,7 @@ export default function LocalModelsPage() {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
+  const searchSetup = params.get('setup') === 'search';
   const projects = useWorkspaceRoots();
   const selected = hasProjectBridge() ? (params.get('workspace') ?? '') : '';
   const selectedRoot = projects.roots.find(root => root.path === selected);
@@ -50,7 +51,12 @@ export default function LocalModelsPage() {
           )
         ) : (
           <LocalAIContext.Provider value={client}>
-            <LocalModels key={workspace} onBack={() => navigate('/backends?tab=providers')} />
+            <LocalModels
+              key={JSON.stringify([workspace, searchSetup])}
+              onboarding={searchSetup}
+              searchSetup={searchSetup}
+              onBack={() => navigate('/backends?tab=providers')}
+            />
           </LocalAIContext.Provider>
         )}
       </Container>

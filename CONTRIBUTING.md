@@ -59,7 +59,10 @@ npm run ci         # install-web, build, typecheck, lint, test (what CI runs)
 
 Run `npm run typecheck`, `npm run lint` and `npm run test` before opening a pull request.
 
-### Storybook and story tests
+### UI guidelines and Storybook
+
+The [Contenox Workbench UI Guidelines](docs/CONTENOX_UI_GUIDELINES.md)
+cover layout, reusable components and interaction behavior.
 
 ```sh
 cd packages/ui
@@ -67,6 +70,17 @@ npm run storybook          # http://localhost:6006
 npx playwright install chromium   # once
 npm run test:stories       # story tests in a headless browser
 ```
+
+In Storybook, open **Workspace** for the project list, file explorer, context
+menus, document toolbar, outline and save status. **Layout → PaneFrame → Workspace**
+shows the explorer beside the document tabs. These stories use the components
+exported by `@contenox/ui` and run without a runtime or a model.
+
+The harness supplies translated labels, file operations and editor bindings.
+Keep interaction examples beside their components as `*.stories.tsx` files.
+The story tests run at 412, 820 and 1280 pixels. The browser tests in
+`packages/harness/e2e/tests/writing-workspace.e2e.ts` also exercise the
+components with a disposable project on disk.
 
 ## Trying the app with an unreleased runtime
 

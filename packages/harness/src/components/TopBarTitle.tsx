@@ -2,10 +2,13 @@ import { Span } from '@contenox/ui';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useMatch } from 'react-router-dom';
 import { isChatPath, pageTitleKey } from '../config/pageTitles';
+import { useActiveChatPane } from '../hooks/chatPaneStore';
 import { useAcpWorkspace } from '../hooks/useAcpWorkspace';
 import { useWorkspaceRoots } from '../hooks/useWorkspaceRoots';
 import { projectForCwd, projectName } from '../lib/workspaceRoots';
+import { useWritingPreferences } from '../lib/writingPreferences';
 import { meaningfulTitle } from '../pages/chat/lib/sessionLabel';
+import { useWorkbenchNavigation } from './shell/workbenchNavigation';
 
 const TITLE_CLASS = 'truncate text-sm font-semibold text-text';
 
@@ -18,9 +21,27 @@ export function ChatTopBarTitle() {
   const { roots } = useWorkspaceRoots();
 
   const info = sessionId ? workspace.sessions.find(s => s.sessionId === sessionId) : undefined;
-  const project = info?.cwd ? projectForCwd(info.cwd, roots) : null;
-  const projectLabel = project ? projectName(project) : null;
-  const title = (info && meaningfulTitle(info)) ?? projectLabel ?? t('acp_sidebar.new_session');
+  const nav = useWorkbenchNavigation();
+  const { state } = useActiveChatPane();
+  const { layout } = useWritingPreferences();
+  const cwd = info?.cwd ?? nav?.project;
+  const project = cwd ? projectForCwd(cwd, roots) : null;
+  const projectLabel = project ? projectName(project) : cwd?.split(/[\\/]/).pop();
+  const file = layout === 'editor' ? state.activeFile?.split('/').pop() : undefined;
+  const canvas =
+    layout !== 'editor'
+      ? undefined
+      : state.pane === 'browser' && nav?.browserId
+        ? t('browser.title')
+        : state.pane === 'search' || state.pane === 'diff'
+          ? t(`panes.${state.pane}`)
+          : undefined;
+  const title =
+    canvas ??
+    file ??
+    (info && meaningfulTitle(info)) ??
+    projectLabel ??
+    t('acp_sidebar.new_session');
 
   return (
     <>

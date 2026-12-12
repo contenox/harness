@@ -34,7 +34,7 @@ const row = (
 });
 
 describe('PaletteOverlay', () => {
-  it('renders a titled row with its type badge', () => {
+  it('renders a titled row with its type label', () => {
     const html = renderToStaticMarkup(
       createElement(
         PaletteOverlay,
@@ -53,7 +53,7 @@ describe('PaletteOverlay', () => {
 
   it('renders the placeholder and footer hints', () => {
     const html = renderToStaticMarkup(createElement(PaletteOverlay, baseProps([])));
-    expect(html).toContain('Search missions, agents, sessions, actions');
+    expect(html).toContain('Search files, sessions and commands');
     expect(html).toContain('Navigate');
   });
 

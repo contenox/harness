@@ -11,6 +11,7 @@ import { ShellEnvSettingsSection } from './ShellEnvSettingsSection';
 import { TelemetrySettingsSection } from './TelemetrySettingsSection';
 import { UnofficialSignInsSection } from './UnofficialSignInsSection';
 import { WorkspaceSettingsSection } from './WorkspaceSettingsSection';
+import { WritingSettingsSection } from './WritingSettingsSection';
 
 export default function SettingsPage() {
   const { t } = useTranslation();
@@ -24,6 +25,7 @@ export default function SettingsPage() {
             {t('settings.page_description')}
           </P>
         </div>
+        <WritingSettingsSection />
         <GlobalSettingsSection />
         <ResponseSettingsSection />
         <LocaleSettingsSection />

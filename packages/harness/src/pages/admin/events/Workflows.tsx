@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../../lib/fetch';
+import { useWorkbenchDrafts } from '../../../lib/workbenchDrafts';
 import { WorkflowBindings } from './WorkflowBindings';
 import { WorkflowEditor } from './WorkflowEditor';
 import { WorkflowReview } from './WorkflowReview';
@@ -22,7 +23,12 @@ const draft: Definition = {
 export function Workflows({ root }: { root: string }) {
   const { t } = useTranslation();
   const client = useQueryClient();
-  const [selected, setSelected] = useState<string | null>(null);
+  const { selectedWorkflow } = useWorkbenchDrafts();
+  const [selected, select] = useState<string | null>(() => selectedWorkflow.get(root) ?? null);
+  const setSelected = (value: string) => {
+    selectedWorkflow.set(root, value);
+    select(value);
+  };
   const [selectedRun, setSelectedRun] = useState('');
   const names = useQuery({
     queryKey: ['workflows', root],
@@ -97,7 +103,10 @@ export function Workflows({ root }: { root: string }) {
           key={name}
           initial={data}
           root={root}
-          onSaved={d => setSelected(d.name)}
+          onSaved={d => {
+            if (d.name !== name && (selectedWorkflow.get(root) ?? name) === name)
+              setSelected(d.name);
+          }}
           onRun={refresh}
         />
       )}

@@ -1,3 +1,4 @@
+import { checkTextFile } from '@contenox/ui';
 import type { TranslationKey } from '../i18n';
 import { ApiError } from './fetch';
 import type { CloudProviderSetup, FieldSpec, ProviderFieldId } from './providerCatalog';
@@ -100,8 +101,19 @@ export function validateSetupValues(
     else if (setup.secretRequired && !key && !env && !opts.secretStored) {
       errors.apiKey = 'providers.field.required';
     }
-  } else if (setup.secretKind !== 'none' && setup.secretRequired && !json && !opts.secretStored) {
-    errors.credentialsJson = 'providers.field.required';
+  } else if (
+    setup.secretKind === 'service-account-json' ||
+    setup.secretKind === 'aws-credentials-json'
+  ) {
+    const invalid = checkTextFile(values.credentialsJson ?? '', {
+      requireJson: true,
+      labels: { invalidJson: 'providers.file_invalid_json', tooLarge: 'providers.file_too_large' },
+    });
+    if (invalid === 'providers.file_invalid_json' || invalid === 'providers.file_too_large') {
+      errors.credentialsJson = invalid;
+    } else if (setup.secretRequired && !json && !opts.secretStored) {
+      errors.credentialsJson = 'providers.field.required';
+    }
   }
   return errors;
 }

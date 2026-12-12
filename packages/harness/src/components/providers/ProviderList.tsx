@@ -22,6 +22,7 @@ import type { CloudProviderType, Connection } from '../../lib/types';
 import { ProviderBody } from './ProviderBody';
 import { RowStatus } from './RowStatus';
 import { SignInSection } from './SignInSection';
+import { WorkspaceSearchSetup } from './WorkspaceSearchSetup';
 
 export type ProviderListProps = {
   /** Show the sign-in rows (first run has ChatGPT on its own screen instead). */
@@ -134,6 +135,7 @@ export function ProviderList({ includeSignIns = false, onConnected }: ProviderLi
         </InlineNotice>
       )}
       {group('recommended')}
+      {includeSignIns && <WorkspaceSearchSetup />}
       {group('cloud')}
       {group('local')}
       <Disclosure label={t('providers.group_more')}>

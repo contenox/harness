@@ -37,6 +37,14 @@ function render(node: Parameters<typeof renderToStaticMarkup>[0]): string {
 }
 
 describe('PermissionCard', () => {
+  it('explains that a preview screenshot exposes the unsaved draft to the model', () => {
+    const req = permissionRequest('session', 'preview', 'browser.preview_screenshot');
+    const html = render(createElement(PermissionCard, { permission: req, onRespond: vi.fn() }));
+    expect(html).toContain('Share a screenshot of the visible preview with the model?');
+    expect(html).toContain('unsaved edits');
+    expect(html).toContain('browser.preview_screenshot');
+  });
+
   it('(a) renders the pending request inline as a card — heading, tool title, diff, and both option buttons', () => {
     const req = permissionRequest('sess-1', 'call-1', 'Edit config');
     const html = render(createElement(PermissionCard, { permission: req, onRespond: vi.fn() }));

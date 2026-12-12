@@ -13,7 +13,8 @@ export interface ReplaceQuery {
 export interface ReplaceHunk {
   line: number;
   before: string[];
-  after: string[];
+  after?: string[];
+  ranges?: { start: number; end: number }[];
 }
 
 export interface ReplaceFile {
@@ -24,13 +25,49 @@ export interface ReplaceFile {
   hunksTruncated?: boolean;
 }
 
-export interface ReplacePreview {
-  id: string;
-  expiresAt: string;
+export interface SearchResults {
   files: ReplaceFile[];
   totalMatches: number;
   filesScanned: number;
   truncated: boolean;
+}
+
+export interface ReplacePreview extends SearchResults {
+  id: string;
+  expiresAt: string;
+}
+
+export interface SearchLocation {
+  path: string;
+  etag: string;
+  line: number;
+  column: number;
+  endLine: number;
+  endColumn: number;
+}
+
+// Excerpts use LF and UTF-16 offsets. Resolve positions before opening the file
+// so the editor can keep its own CRLF convention and hidden leading BOM.
+export function searchLocation(
+  file: Pick<ReplaceFile, 'path' | 'etag'>,
+  line: number,
+  text: string,
+  start: number,
+  end: number,
+): SearchLocation {
+  const position = (index: number) => {
+    const parts = text.slice(0, index).split('\n');
+    const bom = line === 1 && parts.length === 1 && parts[0].startsWith('\uFEFF') ? 1 : 0;
+    return { line: line + parts.length - 1, column: parts[parts.length - 1].length + 1 - bom };
+  };
+  const last = position(end);
+  return {
+    path: file.path,
+    etag: file.etag,
+    ...position(start),
+    endLine: last.line,
+    endColumn: last.column,
+  };
 }
 
 export interface ReplaceApplied {
@@ -95,6 +132,9 @@ export function splitGlobs(raw: string): string[] {
 export const previewReplace = (root: string, query: ReplaceQuery) =>
   post<ReplacePreview>(root, '/api/workspace/replace', query);
 
+export const findText = (root: string, query: Omit<ReplaceQuery, 'replacement'>) =>
+  post<SearchResults>(root, '/api/workspace/replace', { ...query, readOnly: true });
+
 export const applyReplace = (root: string, id: string, paths: string[]) =>
   post<ReplaceApplied>(root, `/api/workspace/replace/${encodeURIComponent(id)}/apply`, { paths });
 
@@ -104,7 +144,7 @@ export function hunkLines(file: ReplaceFile): DiffLine[] {
     hunk.before.forEach((content, i) =>
       lines.push({ type: 'remove', content, oldLineNumber: hunk.line + i }),
     );
-    hunk.after.forEach((content, i) =>
+    hunk.after?.forEach((content, i) =>
       lines.push({ type: 'add', content, newLineNumber: hunk.line + i }),
     );
   }

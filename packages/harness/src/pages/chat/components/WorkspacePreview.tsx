@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { MediaPreview } from '@contenox/ui';
+import { lazy, Suspense, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { previewFormat } from '../lib/previewFormat';
 
@@ -13,7 +14,7 @@ const MonacoView = lazy(() => import('../../../components/editors/MonacoView'));
 type PreviewProps = { path: string; text?: string; base64?: string };
 type MediaType = 'image' | 'audio' | 'video';
 
-function MediaPreview({
+function WorkspaceMedia({
   type,
   mime,
   bytes,
@@ -25,44 +26,16 @@ function MediaPreview({
   path: string;
 }) {
   const { t } = useTranslation();
-  const [src, setSrc] = useState('');
-  const [failed, setFailed] = useState('');
-  useEffect(() => {
-    const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
-    setSrc(url);
-    return () => URL.revokeObjectURL(url);
-  }, [mime, bytes]);
-  if (!src) return null;
-  if (failed === src)
-    return (
-      <p role="alert" className="p-2 text-sm">
-        {t('workspace.peek_error')}
-      </p>
-    );
-  const onError = () => setFailed(src);
-  if (type === 'audio')
-    return (
-      <audio controls src={src} className="m-2 max-w-full" aria-label={path} onError={onError} />
-    );
-  if (type === 'video')
-    return (
-      <video
-        controls
-        src={src}
-        className="max-h-full max-w-full"
-        aria-label={path}
-        onError={onError}
-      />
-    );
-  return (
+  const blob = useMemo(() => new Blob([bytes], { type: mime }), [bytes, mime]);
+  const preview = (
+    <MediaPreview type={type} blob={blob} label={path} errorLabel={t('workspace.peek_error')} />
+  );
+  return type === 'image' ? (
     <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-2">
-      <img
-        alt={path}
-        src={src}
-        className="max-h-full max-w-full object-contain"
-        onError={onError}
-      />
+      {preview}
     </div>
+  ) : (
+    preview
   );
 }
 
@@ -98,7 +71,7 @@ function PreviewContent({ path, text = '', base64 }: PreviewProps) {
       return (
         data &&
         format.mime && (
-          <MediaPreview type={format.type} path={path} mime={format.mime} bytes={data} />
+          <WorkspaceMedia type={format.type} path={path} mime={format.mime} bytes={data} />
         )
       );
     case 'table':

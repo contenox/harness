@@ -1,6 +1,6 @@
 {
   "name": "@contenox/ui",
-  "version": "0.6.5",
+  "version": "0.7.0",
   "main": "dist/index.js",
   "module": "dist/index.mjs",
   "types": "dist/index.d.ts",

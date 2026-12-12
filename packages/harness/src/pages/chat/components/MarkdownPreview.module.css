@@ -1,0 +1,214 @@
+.document {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  background: var(--raised);
+  color: var(--color-text);
+  container-type: inline-size;
+}
+
+.page {
+  max-width: 44em;
+  margin-inline: auto;
+  padding: clamp(24px, 5cqi, 56px) clamp(20px, 6cqi, 64px) 4em;
+  font:
+    1.125rem/1.65 Georgia,
+    'Times New Roman',
+    serif;
+  overflow-wrap: anywhere;
+}
+
+.page > :first-child {
+  margin-top: 0;
+}
+.page :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 600;
+  line-height: 1.22;
+  letter-spacing: -0.02em;
+  margin: 1.25em 0 0.45em;
+  text-wrap: pretty;
+}
+.page h1 {
+  font-size: clamp(1.75rem, 6cqi, 2.4rem);
+}
+.page h2 {
+  font-size: 1.4em;
+}
+.page h3 {
+  font-size: 1.16em;
+}
+.page :is(p, ul, ol, blockquote, pre, table, hr) {
+  margin-block: 0 1em;
+}
+.page :is(ul, ol) {
+  padding-inline-start: 1.4em;
+}
+.page ul {
+  list-style: disc;
+}
+.page ol {
+  list-style: decimal;
+}
+.page li + li {
+  margin-top: 0.2em;
+}
+.page li > :is(ul, ol) {
+  margin-bottom: 0;
+}
+.page blockquote {
+  border-inline-start: 3px solid var(--line-strong);
+  padding-inline: 1em;
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+.page hr {
+  border-color: var(--line);
+}
+.document:focus-visible {
+  outline: 2px solid var(--fg-muted);
+  outline-offset: -2px;
+}
+.page a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.page strong {
+  font-weight: bold;
+}
+.page :is(pre, code) {
+  background: var(--sidebar);
+  font-size: 0.88em;
+  border-radius: 4px;
+}
+.page pre {
+  overflow: auto;
+  padding: 1em;
+}
+.page pre code {
+  font-size: inherit;
+}
+.page table {
+  display: block;
+  overflow: auto;
+  border-collapse: collapse;
+  font-size: 0.94em;
+}
+.page :is(th, td) {
+  border: 1px solid var(--line);
+  padding: 0.3em 0.7em;
+}
+.page th {
+  background: var(--sidebar);
+}
+
+.properties {
+  margin-bottom: 1.5rem;
+  font: 0.81rem/1.6 var(--font-sans);
+  color: var(--fg-muted);
+}
+.properties summary {
+  cursor: pointer;
+}
+.properties summary:hover {
+  color: var(--fg);
+}
+.properties pre {
+  max-height: 16rem;
+  margin-top: 0.75em;
+  font-size: 0.81rem;
+  color: var(--fg);
+}
+.page .properties + :is(h1, h2, h3) {
+  margin-top: 0;
+}
+
+.page .excerpt {
+  color: var(--fg-muted);
+  font-style: italic;
+  font-size: 1.08em;
+}
+.page :global(.footnotes) {
+  border-top: 1px solid var(--line);
+  padding-top: 1em;
+  font-size: 0.9em;
+}
+.page :global(.sr-only) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.page :global(.task-list-item) {
+  list-style: none;
+  margin-inline-start: -1.25em;
+}
+.page input[type='checkbox'] {
+  margin-inline-end: 0.3em;
+  vertical-align: baseline;
+}
+.page :is([data-alert], [data-toc], [data-embed], details:not(.properties)) {
+  margin-bottom: 1em;
+  padding: 0.75em 1em;
+  background: color-mix(in srgb, var(--sidebar) 65%, transparent);
+  border-radius: 0.3em;
+}
+.page [data-alert] {
+  border-inline-start: 3px solid var(--fg-muted);
+}
+.page :is([data-alert='tip'], [data-alert='success']) {
+  border-color: #698363;
+}
+.page :is([data-alert='warning'], [data-alert='important']) {
+  border-color: #b2894a;
+}
+.page :is([data-alert='danger'], [data-alert='caution']) {
+  border-color: #bf6d55;
+}
+.page :is([data-alert], details) > :last-child {
+  margin-bottom: 0;
+}
+.page [data-alert] > strong:first-child,
+.page details:not(.properties) > summary,
+.page [data-toc],
+.page [data-embed] {
+  font: 0.89rem/1.6 var(--font-sans);
+}
+.page [data-alert] > strong:first-child,
+.page details:not(.properties) > summary {
+  font-weight: 600;
+}
+.page [data-alert] > strong:first-child {
+  display: block;
+  margin-bottom: 0.35em;
+}
+.page summary {
+  cursor: pointer;
+}
+.page details[open] > summary {
+  margin-bottom: 0.5em;
+}
+.page [data-toc] a {
+  display: block;
+  padding-block: 0.15em;
+}
+.page [data-toc] a:is([data-depth='3'], [data-depth='4'], [data-depth='5'], [data-depth='6']) {
+  padding-inline-start: 1.25em;
+}
+.page ins {
+  background: color-mix(in srgb, #80b67a 26%, transparent);
+}
+.page del {
+  background: color-mix(in srgb, #c5735c 20%, transparent);
+}
+.page pre[data-title]::before {
+  content: attr(data-title);
+  display: block;
+  color: var(--fg-muted);
+  font: 0.81rem/1.5 var(--font-sans);
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0.55em;
+  margin-bottom: 0.7em;
+}

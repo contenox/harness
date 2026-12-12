@@ -6,6 +6,7 @@ import { TranscriptItems } from './TranscriptItems';
 
 export interface TranscriptAreaProps {
   session: AcpSessionState;
+  editorFirst?: boolean;
   agentName: string | null;
   /** Agent staged for a new chat, shown in the empty-state copy. */
   stagedAgent: string | null;
@@ -18,6 +19,7 @@ export interface TranscriptAreaProps {
 /** The scrolling timeline, or the "what should we build?" start screen while the chat is empty. */
 export const TranscriptArea = memo(function TranscriptArea({
   session,
+  editorFirst = false,
   agentName,
   stagedAgent,
   onRespondPermission,
@@ -34,12 +36,12 @@ export const TranscriptArea = memo(function TranscriptArea({
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center">
         <EmptyState
-          size="hero"
-          title={t('acp_chat.empty_title')}
+          size={editorFirst ? 'default' : 'hero'}
+          title={t(editorFirst ? 'writing.chatPanel' : 'acp_chat.empty_title')}
           description={
             stagedAgent
               ? t('acp_chat.empty_description_agent', { name: stagedAgent })
-              : t('acp_chat.empty_description')
+              : t(editorFirst ? 'writing.discuss' : 'acp_chat.empty_description')
           }
           className="pb-6"
         />

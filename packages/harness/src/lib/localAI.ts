@@ -3,6 +3,10 @@ import { apiFetch } from './fetch';
 import { projectApiFetch } from './projectRuntime';
 
 export interface LocalModel {
+  completion?: boolean;
+  completionMode?: 'fim' | 'instruct' | 'prompt';
+  embedding?: boolean;
+  searchEnabled?: boolean;
   lora?: boolean;
   mediaError?: string;
   mediaEnabled?: boolean;
@@ -22,6 +26,8 @@ export interface LocalHardware {
   memory: number;
   systemMemory: number;
   recommendation: string;
+  embeddingRecommendation?: string;
+  autocompleteRecommendation?: string;
 }
 export type MediaTarget = { mode: 'automatic' | 'cpu' | 'accelerator'; device_id?: string };
 export type NativeDevice = {
@@ -33,7 +39,7 @@ export type NativeDevice = {
   error?: string;
   operations: string[];
 };
-export type LocalAction = 'download' | 'use' | 'use-media';
+export type LocalAction = 'download' | 'use' | 'use-media' | 'use-embedding' | 'use-autocomplete';
 export interface ModelOperation {
   target?: MediaTarget;
   id: string;

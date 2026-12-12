@@ -2,6 +2,7 @@ import { useContext } from 'react';
 import { useSetupStatus } from '../../hooks/useSetupStatus';
 import { HasSavedSessionsContext } from '../../lib/acp/acpWorkspaceContext';
 import type { SetupStatus } from '../../lib/types';
+import { useWritingPreferences } from '../../lib/writingPreferences';
 
 export function isSetupComplete(data: SetupStatus | undefined): boolean {
   if (!data) return false;
@@ -13,7 +14,8 @@ export function isSetupComplete(data: SetupStatus | undefined): boolean {
 export function useSetupGate(signedIn: boolean) {
   const { data, isLoading, isError } = useSetupStatus(signedIn);
   const hasSavedSessions = useContext(HasSavedSessionsContext);
-  const needsSetup = signedIn && !hasSavedSessions;
+  const { layout } = useWritingPreferences();
+  const needsSetup = signedIn && layout === 'chat' && !hasSavedSessions;
   // A failing status endpoint must not lock the user out of the app behind the sign-in screen.
   const showSignIn = needsSetup && !isLoading && !isSetupComplete(data) && !(isError && !data);
   return { data, loading: needsSetup && isLoading, showSignIn };

@@ -32,7 +32,7 @@ export function projectName(root: WorkspaceRoot): string {
   return folder || root.path;
 }
 
-function comparisonPath(path: string): string {
+export function comparisonPath(path: string): string {
   const windows = /^(?:[a-z]:[\\/]|[\\/]{2})/i.test(path);
   const normalized = windows ? path.replace(/\\/g, '/').toLowerCase() : path;
   return normalized.replace(/\/+$/, '');

@@ -36,10 +36,12 @@ export default function BrowserPage() {
 
 export function BrowserPane({
   id,
+  embedded = false,
   onChat,
   onClosed,
 }: {
   id: string;
+  embedded?: boolean;
   onChat?: () => void;
   onClosed: () => void;
 }) {
@@ -121,9 +123,11 @@ export function BrowserPane({
           e.preventDefault();
           void act('navigate');
         }}>
-        <Button type="button" size="sm" variant="secondary" disabled={!onChat} onClick={onChat}>
-          <MessageSquare size={15} aria-hidden /> {t('browser.to_chat')}
-        </Button>
+        {(!embedded || onChat) && (
+          <Button type="button" size="sm" variant="secondary" disabled={!onChat} onClick={onChat}>
+            <MessageSquare size={15} aria-hidden /> {t('browser.to_chat')}
+          </Button>
+        )}
         <IconButton type="button" label={t('browser.back')} onClick={() => void act('back')}>
           <ArrowLeft size={16} />
         </IconButton>

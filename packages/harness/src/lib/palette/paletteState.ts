@@ -32,6 +32,7 @@ export interface RankedItem {
 export const RESULT_CAP = 50;
 
 const TYPE_PRIORITY: Record<PaletteItemType, number> = {
+  file: 7,
   inbox: 0,
   mission: 1,
   session: 2,

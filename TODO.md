@@ -1,5 +1,31 @@
 # TODO — UX/design issues from live testing
 
+## Release checks (2026-12-12)
+
+- [x] Check common Markdown across GitHub, GitLab, DEV and Docusaurus against the [GitHub guide](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax), [GitLab reference](https://docs.gitlab.com/user/markdown/), [DEV editor guide](https://dev.to/p/editor_guide) and [Docusaurus docs](https://docusaurus.io/docs/markdown-features/admonitions). Include literal code, local navigation and inert embeds.
+- [x] Exercise writing and code with the same build, including file switching, layout changes, preview, search, terminal, diff, undo and save.
+- [x] Run first start, project creation, restart, chat, connector, provider and workspace search regressions with a disposable home.
+- [x] Run runtime unit tests and vet, harness checks, shared UI, ACP and desktop tests.
+- [x] Smoke test an isolated Windows package with the matching runtime and UI.
+- [x] Confirm that the desktop Browser connector captures just the current chat’s visible document. Verify permission, cross-chat refusal, missing and stale readers, overlays, zoom, and a real Nova call reading a random unsaved heading from an MDX preview.
+- [x] Verify automatic tool selection with plain writing requests in the packaged app. Ask about an unsaved draft, then request a new Docusaurus guide with a titled tip and a table. Check the actual tool arguments, JPEG, rendered blocks and returned Markdown. Confirm the GitLab case repairs an unsupported warning marker and rechecks it.
+- [x] Test an ordinary GitHub README request, a DEV.to disclosure, and a German question about an unsaved draft with Nova. Check the visible callout type, separate YAML from authored disclosures and flag an adjacent heading used in place of a callout title.
+- [x] Bound draft renders per turn and verify that the next turn can render again. Include same-batch calls and unqualified function names.
+- [x] Prove that Start writing opens a file, saves and reopens it without a model on a fresh desktop profile. Preserve a draft, preview and undo when sending the first chat turn.
+- [ ] Repeat live provider checks for Vertex without credentials, Bedrock model access errors, Nova thinking defaults and hosted Claude Code. The scripted browser suite marks these four cases as skipped.
+- [ ] **Release blocker** Publish a runtime containing the editor and search APIs, update the desktop pin and run the actual release package checks. The current rc.19 pin returns 404 for all three routes and lacks the session binding for preview screenshots. Local testing used an unsigned unpacked Windows build and a previously installed model worker.
+
+## Document workspace (2026-12-11)
+
+- [x] Keep the editor mounted when changing layouts, opening Chat, switching views or checking Search. Cover undo through those transitions.
+- [x] Offer Edit, Split and Preview for Markdown. Use a single local parser for preview and outline, keep metadata separate from prose and preserve the original file on save.
+- [x] Navigate Markdown headings and YAML or JSON keys from Outline. Support filtering, folding, keyboard navigation and a compact layout.
+- [x] Exercise a long wiki note, a board, a lesson with front matter and a numbered book chapter on disposable copies. Cover the reproducible cases in [the writing workspace tests](packages/harness/e2e/tests/writing-workspace.e2e.ts).
+- [ ] Resolve wiki links with aliases and heading fragments. Standard file links currently resolve against files loaded in the workspace.
+- [ ] Handle board settings and custom figure fences in Preview. They currently render as ordinary Markdown or code. Preserve their source and keep external assets opt-in.
+- [x] Record click-to-preview and edit-to-preview in the browser for a 200-section, 74,305-byte guide. Two runs took 1.63–2.05 seconds to open and 360–361 ms to reflect an edit, including Playwright polling. The file stayed untouched.
+- [ ] Profile larger real libraries and full-document rendering during edits. The benchmark covers one generated guide.
+
 ## Feedback / liveness diagnosis (2026-07-25)
 
 Root cause of "I don't use Beam, I wrap it in Zed / use Claude / Codex instead":

@@ -38,7 +38,11 @@ export function Dialog({
     panelRef.current?.focus();
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Editors and nested dialogs own their own Escape and Tab commands.
+      const modals = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+      if (e.defaultPrevented || modals[modals.length - 1] !== panelRef.current) return;
       if (e.key === "Escape") {
+        e.preventDefault();
         e.stopPropagation();
         onCloseRef.current();
         return;
@@ -64,9 +68,9 @@ export function Dialog({
         first.focus();
       }
     };
-    document.addEventListener("keydown", handleKeyDown, true);
+    document.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.removeEventListener("keydown", handleKeyDown, true);
+      document.removeEventListener("keydown", handleKeyDown);
       previouslyFocused?.focus?.();
     };
   }, [open]);

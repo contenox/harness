@@ -6,6 +6,8 @@ import path from 'node:path';
 import { browserConnector, matchesBrowser, installationId } from './browserConnector.mjs';
 import { actOnControl, readPage } from './browserDocument.mjs';
 import { fileURLToPath } from 'node:url';
+import { capturePreview } from './previewCapture.mjs';
+import { renderMarkdown } from './renderMarkdown.mjs';
 
 const recorderPage = fileURLToPath(new URL('./browser-record.html', import.meta.url));
 
@@ -81,7 +83,7 @@ async function recordTab(contents, seconds) {
   }
 }
 
-export function createBrowserHost({ window, runtimeOrigin, protectedPorts, endpointFile }) {
+export function createBrowserHost({ window, runtimeOrigin, protectedPorts, endpointFile, isUi = () => false }) {
   let tab;
   let closeGeneration = 0;
   let server;
@@ -189,6 +191,19 @@ export function createBrowserHost({ window, runtimeOrigin, protectedPorts, endpo
     tab.view.setBounds({ x, y, width, height });
   }
   async function action(id, name, args = {}) {
+    if (name === 'render_markdown') {
+      await verify(id);
+      const url = window()?.webContents.getURL();
+      if (!url || !isUi(url)) throw new Error('Open Contenox to render Markdown.');
+      return renderMarkdown(url, args);
+    }
+    if (name === 'preview_screenshot') {
+      await verify(id);
+      const contents = window()?.webContents;
+      const image = await capturePreview(contents, isUi, id, args.session);
+      await verify(id);
+      return image;
+    }
     const entry = await getTab(id);
     const wc = entry.view.webContents;
     switch (name) {

@@ -11,11 +11,14 @@ import { RepositoryDialog } from '../../pages/github/RepositoryDialog';
 import { NewProjectDialog } from '../workspace/NewProjectDialog';
 import { RenameProjectDialog } from '../workspace/RenameProjectDialog';
 import { useCollapsedGroups } from './collapsedGroups';
+import { NavigationStack } from './NavigationStack';
 import { NewSessionButton } from './NewSessionButton';
 import { ProjectsSection } from './ProjectsSection';
 import { groupSessionsByProject } from './sessionGroups';
 import { SidebarFooterNav } from './SidebarFooterNav';
 import { useSessionSidebarActions } from './useSessionSidebarActions';
+
+const NAVIGATION_GROUP = '<navigation>';
 
 function closeOnMobile(setIsOpen: (open: boolean) => void): void {
   if (typeof window !== 'undefined' && !window.matchMedia('(min-width: 640px)').matches) {
@@ -64,31 +67,37 @@ export function AcpSessionSidebar({ setIsOpen }: { setIsOpen: (open: boolean) =>
 
   return (
     <>
-      <NewSessionButton onStart={startNew} />
-      <ProjectsSection
-        groups={groups}
-        loading={workspace.status === 'connecting' && workspace.sessions.length === 0}
-        activeSessionId={activeSessionId}
-        pendingPermission={id => sessions.slices[id]?.pendingPermission != null}
-        isGroupOpen={groupsState.isOpen}
-        onToggleGroup={groupsState.toggle}
+      <NavigationStack>
+        <NewSessionButton onStart={startNew} />
+        <ProjectsSection
+          groups={groups}
+          loading={workspace.status === 'connecting' && workspace.sessions.length === 0}
+          activeSessionId={activeSessionId}
+          pendingPermission={id => sessions.slices[id]?.pendingPermission != null}
+          isGroupOpen={groupsState.isOpen}
+          onToggleGroup={groupsState.toggle}
+          onNavigate={closeSidebar}
+          onDeleteSession={actions.confirmDeleteSession}
+          onNewProject={() => {
+            setPendingAgent(null);
+            setNewProjectOpen(true);
+          }}
+          onNewSessionIn={openSessionIn}
+          onRepository={setRepositoryRoot}
+          onOpenPermissions={path => {
+            navigate(permissionsPath(undefined, path));
+            closeSidebar();
+          }}
+          onRenameProject={setRenaming}
+          onRemoveProject={actions.confirmRemoveProject}
+          removeFailed={actions.removeProjectFailed}
+        />
+      </NavigationStack>
+      <SidebarFooterNav
+        open={groupsState.isOpen(NAVIGATION_GROUP)}
+        onToggle={() => groupsState.toggle(NAVIGATION_GROUP)}
         onNavigate={closeSidebar}
-        onDeleteSession={actions.confirmDeleteSession}
-        onNewProject={() => {
-          setPendingAgent(null);
-          setNewProjectOpen(true);
-        }}
-        onNewSessionIn={openSessionIn}
-        onRepository={setRepositoryRoot}
-        onOpenPermissions={path => {
-          navigate(permissionsPath(undefined, path));
-          closeSidebar();
-        }}
-        onRenameProject={setRenaming}
-        onRemoveProject={actions.confirmRemoveProject}
-        removeFailed={actions.removeProjectFailed}
       />
-      <SidebarFooterNav onNavigate={closeSidebar} />
 
       {repositoryRoot && (
         <RepositoryDialog

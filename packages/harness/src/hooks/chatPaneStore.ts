@@ -45,6 +45,16 @@ export function dispatchChatPane(key: string, action: PaneAction): void {
   emit();
 }
 
+// Move the pane state together with the draft tab when its first turn starts.
+export function promoteChatPane(from: string, session: string) {
+  const pane = shared.store.byKey[from];
+  if (!pane || session === from) return;
+  const byKey = { ...shared.store.byKey, [session]: pane };
+  delete byKey[from];
+  shared.store = { ...shared.store, byKey };
+  emit();
+}
+
 export function setActiveChatPaneKey(key: string): void {
   if (shared.store.activeKey === key) return;
   shared.store = { ...shared.store, activeKey: key };

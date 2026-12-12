@@ -207,7 +207,7 @@ export function ProjectChip({ root, editable, onSelect }: ProjectChipProps) {
         label={label}
         title={root ?? undefined}
         aria-label={t('composer_chips.project_readonly', { name: label })}
-        className="max-w-[9rem] shrink disabled:opacity-100"
+        className="min-w-0 max-w-[9rem] shrink disabled:opacity-100"
       />
     );
   }
@@ -231,7 +231,7 @@ export function ProjectChip({ root, editable, onSelect }: ProjectChipProps) {
             active={open}
             icon={<Folder />}
             label={label}
-            className="max-w-[9rem] shrink"
+            className="min-w-0 max-w-[9rem] shrink"
             title={root ?? undefined}
             aria-label={t('composer_chips.project_label', { name: label })}
           />

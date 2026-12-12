@@ -10,7 +10,11 @@ import {
 } from '../../../hooks/chatPaneStore';
 import { installFakeDom, type FakeDomHandle } from '../../../test/fakeDom';
 
-const mock = vi.hoisted(() => ({ openIds: ['s1'] as string[], workspaceRoot: '/projects/first' }));
+const mock = vi.hoisted(() => ({
+  dispatch: vi.fn(),
+  openIds: ['s1'] as string[],
+  workspaceRoot: '/projects/first',
+}));
 
 vi.mock('../../../hooks/useAcpWorkspace', () => {
   const fns = {
@@ -29,6 +33,7 @@ vi.mock('../hooks/useChatSession', () => ({
     paneKey: id ?? ':' + mock.workspaceRoot,
     session: {},
     paneState: {},
+    dispatchPane: mock.dispatch,
     files: {},
     workspaceRoot: mock.workspaceRoot,
   }),
@@ -36,10 +41,14 @@ vi.mock('../hooks/useChatSession', () => ({
 vi.mock('../../../hooks/useConnectors', () => ({
   useBrowserRegistration: () => ({ data: { id: 'installed', workspace: '/projects/first' } }),
 }));
-vi.mock('../../BrowserPage', () => ({ BrowserPane: () => 'Installed browser' }));
-vi.mock('./TerminalPane', () => ({ TerminalPane: () => null }));
+vi.mock('./WorkspaceViews', () => ({
+  WorkspaceViews: ({ browserId }: { browserId?: string }) =>
+    browserId ? 'Installed browser' : null,
+}));
 vi.mock('./ChatSessionView', () => ({
-  ChatSessionView: ({ hidden }: { hidden: boolean }) => (hidden ? 'Hidden chat' : 'Visible chat'),
+  ChatSessionView: ({ paneContent }: { paneContent: import('react').ReactNode }) => (
+    <>{paneContent}Visible chat</>
+  ),
 }));
 vi.mock('./SessionConnectorsDialog', () => ({ SessionConnectorsDialog: () => null }));
 
@@ -67,13 +76,16 @@ describe('WorkspaceTabs pane key', () => {
       );
     await act(renderDraft);
     expect(dom.container.textContent).toContain('Installed browser');
-    expect(dom.container.textContent).toContain('Hidden chat');
+    expect(mock.dispatch).toHaveBeenCalledWith({ type: 'show', pane: 'browser' });
+    mock.dispatch.mockClear();
+    expect(dom.container.textContent).toContain('Visible chat');
     const firstKey = getChatPaneStore().activeKey;
     dispatchChatPane(firstKey, { type: 'toggle', pane: 'files' });
 
     mock.workspaceRoot = '/projects/second';
     await act(renderDraft);
     expect(dom.container.textContent).toBe('Visible chat');
+    expect(mock.dispatch).not.toHaveBeenCalled();
     const secondKey = getChatPaneStore().activeKey;
     expect(secondKey).not.toBe(firstKey);
     expect(getChatPaneStore().byKey[firstKey]?.pane).toBe('files');

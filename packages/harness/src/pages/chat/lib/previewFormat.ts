@@ -1,3 +1,5 @@
+import { markdownExtensions } from '../../../lib/markdownDocument';
+
 type Type = 'image' | 'audio' | 'video' | 'office' | 'pdf' | 'table' | 'markdown';
 const formats = new Map<string, { type: Type; mime?: string }>();
 function register(type: Type, extensions: string, mime?: string) {
@@ -5,7 +7,7 @@ function register(type: Type, extensions: string, mime?: string) {
 }
 register('office', 'docx docm xlsx xlsm pptx pptm odt ods odp zip');
 register('pdf', 'pdf');
-register('markdown', 'md markdown mdown');
+register('markdown', markdownExtensions);
 register('table', 'csv tsv');
 register('image', 'png', 'image/png');
 register('image', 'jpg jpeg jfif', 'image/jpeg');

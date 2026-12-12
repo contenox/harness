@@ -83,20 +83,6 @@ export function RemoteAuthFields({
               error={!!errors.token}
             />
           </FormField>
-          {!forChat && (
-            <FormField
-              label={t('connectors.form.token_env')}
-              description={t('connectors.form.token_env_hint')}>
-              <Input
-                value={values.tokenEnv}
-                onChange={e => set('tokenEnv', e.target.value)}
-                placeholder="MCP_TOKEN"
-                autoComplete="off"
-                spellCheck={false}
-                mono
-              />
-            </FormField>
-          )}
         </>
       )}
       {(values.auth === 'oauth' || values.auth === 'client_credentials') && showClientSettings && (

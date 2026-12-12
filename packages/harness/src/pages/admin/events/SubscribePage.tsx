@@ -1,15 +1,17 @@
 import {
   Button,
   Container,
+  FormField,
   InlineNotice,
   Input,
+  JsonField,
   Page,
   Select,
   SettingsGroup,
   SettingsRow,
   Spinner,
   Tabs,
-  Textarea,
+  TimeRangePicker,
 } from '@contenox/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Radio } from 'lucide-react';
@@ -218,15 +220,15 @@ function ProjectEvents({ root }: { root: string }) {
                         }}
                       />
                     </label>
-                    <label className="w-full">
-                      {t('subscriptions.payload')}
-                      <Textarea
+                    <FormField className="w-full" label={t('subscriptions.payload')}>
+                      <JsonField
                         readOnly={replay !== null}
                         required
+                        invalidLabel={t('providers.file_invalid_json')}
                         value={payload}
                         onChange={e => setPayload(e.target.value)}
                       />
-                    </label>
+                    </FormField>
                     <CursorPager pages={previewPages} next={preview.data?.nextCursor} />
                     {preview.isFetching && <Spinner />}
                     {preview.error && (
@@ -294,16 +296,17 @@ function ProjectEvents({ root }: { root: string }) {
                     setSource(e.target.value);
                   }}
                 />
-                <Select
-                  aria-label={t('subscriptions.time')}
+                <TimeRangePicker
+                  hideLabel
+                  label={t('subscriptions.time')}
                   value={minutes}
                   options={[
                     { value: '', label: t('subscriptions.allTime') },
                     ...['3', '15', '60', '1440'].map(value => ({ value, label: value + ' min' })),
                   ]}
-                  onChange={e => {
+                  onChange={value => {
                     setBefore(0);
-                    setMinutes(e.target.value);
+                    setMinutes(value);
                   }}
                 />
               </div>

@@ -9,6 +9,7 @@ import { classifySetupIssueCode } from '../../lib/acpFailureKind';
 import { getBlockingSetupIssue, getSetupIssueFixPath } from '../../lib/setupHealth';
 import { SlashCommandRegistryProvider } from '../../lib/slashCommands';
 import type { SetupIssue } from '../../lib/types';
+import { useWritingPreferences } from '../../lib/writingPreferences';
 import { ChatFailureRecovery } from './components/ChatFailureRecovery';
 import { ChatTopBarControls } from './components/ChatTopBarControls';
 import { WorkspaceTabs } from './components/WorkspaceTabs';
@@ -53,6 +54,17 @@ function SetupRequiredState({
         ? t('acp_recovery.model_unavailable_description')
         : t('acp_chat.setup_required_generic');
   const detail = issue?.message ?? fallbackMessage ?? null;
+
+  if (issue?.code === 'missing_default_model' || issue?.code === 'missing_default_provider') {
+    return (
+      <div className="m-auto w-full max-w-md p-6 text-center">
+        <EmptyState title={t('writing.chatSetupTitle')} description={t('writing.chatSetupHint')} />
+        <Button type="button" className="mt-4" onClick={() => navigate(fixPath)}>
+          {actionLabel}
+        </Button>
+      </div>
+    );
+  }
 
   const plain = (
     <>
@@ -150,6 +162,7 @@ function AcpChatWorkspace() {
 
   const { data: setupStatus, refetch: refetchSetupStatus } = useSetupStatus(true);
   const blockingSetupIssue = getBlockingSetupIssue(setupStatus);
+  const { layout } = useWritingPreferences();
 
   const handleRetryBackend = useCallback(() => {
     void refetchSetupStatus();
@@ -164,15 +177,16 @@ function AcpChatWorkspace() {
 
   const handleNewSession = useCallback(() => navigate('/chat'), [navigate]);
 
-  if ((!paramSessionId && blockingSetupIssue) || workspace.status === 'setup_required') {
-    return (
-      <SetupRequiredState
-        issue={blockingSetupIssue}
-        fallbackMessage={workspace.error}
-        onRetryBackend={handleRetryBackend}
-      />
-    );
-  }
+  const needsSetup =
+    (!paramSessionId && blockingSetupIssue) || workspace.status === 'setup_required';
+  const chatSetup = needsSetup ? (
+    <SetupRequiredState
+      issue={blockingSetupIssue}
+      fallbackMessage={workspace.error}
+      onRetryBackend={handleRetryBackend}
+    />
+  ) : null;
+  if (chatSetup && layout !== 'editor') return chatSetup;
   if (notFound) {
     return <NotFoundState onNewSession={handleNewSession} />;
   }
@@ -195,7 +209,7 @@ function AcpChatWorkspace() {
 
   return (
     <div className="bg-app flex h-full min-h-0 flex-col">
-      <WorkspaceTabs />
+      <WorkspaceTabs chatSetup={chatSetup} />
     </div>
   );
 }

@@ -1,21 +1,13 @@
 import { Button, InlineNotice, Span } from '@contenox/ui';
 import { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { EditorApi } from '../../../hooks/useEditorBuffers';
-import { isDirty } from '../../../lib/editorBuffers';
-import { previewFormat } from '../lib/previewFormat';
+import { DocumentSurface, type DocumentProps } from './DocumentSurface';
 
-const MonacoView = lazy(() => import('../../../components/editors/MonacoView'));
 const MonacoCompare = lazy(() => import('../../../components/editors/MonacoCompare'));
 
 const WorkspacePreview = lazy(() =>
   import('./WorkspacePreview').then(m => ({ default: m.WorkspacePreview })),
 );
-
-export interface FileEditorTabProps {
-  path: string;
-  editor: EditorApi;
-}
 
 function Loading() {
   const { t } = useTranslation();
@@ -26,12 +18,14 @@ function Loading() {
   );
 }
 
-export function FileEditorTab({ path, editor }: FileEditorTabProps) {
+export function FileEditorTab(props: DocumentProps) {
+  const {
+    path,
+    files: { editor },
+  } = props;
   const { t } = useTranslation();
   const [comparing, setComparing] = useState(false);
-  const [showSource, setShowSource] = useState(false);
   const buffer = editor.buffers[path];
-
   if (!buffer || buffer.status === 'loading') return <Loading />;
   if (buffer.status === 'error') {
     return <InlineNotice variant="error">{t('workspace.peek_error')}</InlineNotice>;
@@ -44,37 +38,11 @@ export function FileEditorTab({ path, editor }: FileEditorTabProps) {
     );
   }
 
-  const hasPreview = !!previewFormat(path);
-  const dirty = isDirty(buffer);
   const conflict = buffer.conflict;
-  const lineCount = buffer.text.split('\n').length;
   const showCompare = comparing && conflict !== null && conflict.diskText !== null;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-1">
-      <div className="flex shrink-0 items-center gap-2 px-1">
-        <Span variant="muted" className="text-[11px]">
-          {lineCount} {lineCount === 1 ? t('workspace.line') : t('workspace.lines')}
-        </Span>
-        <Span variant="muted" className="text-[11px]">
-          {buffer.saving ? t('editor.saving') : dirty ? t('editor.unsaved') : t('editor.saved')}
-        </Span>
-        {hasPreview && (
-          <Button size="xs" variant="ghost" onClick={() => setShowSource(old => !old)}>
-            {t(showSource ? 'preview.rendered' : 'preview.source')}
-          </Button>
-        )}
-        <div className="ml-auto">
-          <Button
-            type="button"
-            size="xs"
-            variant={dirty ? 'primary' : 'ghost'}
-            disabled={!dirty || buffer.saving || conflict !== null}
-            onClick={() => void editor.save(path)}>
-            {t('editor.save')}
-          </Button>
-        </div>
-      </div>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {buffer.saveError && (
         <InlineNotice variant="error" title={t('editor.save_failed')}>
           {buffer.saveError}
@@ -124,22 +92,14 @@ export function FileEditorTab({ path, editor }: FileEditorTabProps) {
           </span>
         </InlineNotice>
       )}
-      <Suspense fallback={<Loading />}>
-        {showCompare ? (
+      {showCompare && (
+        <Suspense fallback={<Loading />}>
           <MonacoCompare path={path} original={conflict.diskText ?? ''} modified={buffer.text} />
-        ) : hasPreview && !showSource ? (
-          <WorkspacePreview path={path} text={buffer.text} />
-        ) : (
-          <MonacoView
-            path={path}
-            value={buffer.text}
-            scrollResetKey={buffer.reloads}
-            options={{ readOnly: false }}
-            onChange={text => editor.edit(path, text)}
-            onSave={() => void editor.save(path)}
-          />
-        )}
-      </Suspense>
+        </Suspense>
+      )}
+      <div className={showCompare ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
+        <DocumentSurface {...props} />
+      </div>
     </div>
   );
 }

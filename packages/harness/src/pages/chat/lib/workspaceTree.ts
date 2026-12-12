@@ -76,6 +76,7 @@ export interface WorkspaceEntry {
 export type DirCache = Record<string, WorkspaceEntry[] | undefined>;
 
 export const ROOT_DIR = '';
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 export function toFileTreeNodes(
   cache: DirCache,
@@ -84,18 +85,20 @@ export function toFileTreeNodes(
 ): FileTreeNode[] {
   const entries = cache[dirPath];
   if (!entries) return [];
-  return entries.map(e => ({
-    id: e.path,
-    name: e.name,
-    path: e.path,
-    isDirectory: e.isDirectory,
-    children: e.isDirectory
-      ? cache[e.path]
-        ? toFileTreeNodes(cache, e.path, decorate)
-        : undefined
-      : undefined,
-    ...(decorate?.(e.path) ?? {}),
-  }));
+  return [...entries]
+    .sort((a, b) => Number(b.isDirectory) - Number(a.isDirectory) || byName.compare(a.name, b.name))
+    .map(e => ({
+      id: e.path,
+      name: e.name,
+      path: e.path,
+      isDirectory: e.isDirectory,
+      children: e.isDirectory
+        ? cache[e.path]
+          ? toFileTreeNodes(cache, e.path, decorate)
+          : undefined
+        : undefined,
+      ...(decorate?.(e.path) ?? {}),
+    }));
 }
 
 export function flattenFiles(cache: DirCache): WorkspaceFileRef[] {
@@ -109,6 +112,6 @@ export function flattenFiles(cache: DirCache): WorkspaceFileRef[] {
       out.push({ path: e.path, name: e.name });
     }
   }
-  out.sort((a, b) => a.path.localeCompare(b.path));
+  out.sort((a, b) => byName.compare(a.path, b.path));
   return out;
 }

@@ -1,7 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { retryPreview, type ReplaceApplied, type ReplacePreview } from './workspaceReplace';
+import {
+  retryPreview,
+  searchLocation,
+  type ReplaceApplied,
+  type ReplacePreview,
+} from './workspaceReplace';
 
 const file = (path: string, matches: number) => ({ path, etag: 'e', matches, hunks: [] });
+
+it('maps normalized multiline excerpts to editor coordinates including emoji and the leading BOM', () => {
+  expect(searchLocation(file('review.md', 1), 1, '\uFEFFone 🌿\ntwo', 5, 11)).toEqual({
+    path: 'review.md',
+    etag: 'e',
+    line: 1,
+    column: 5,
+    endLine: 2,
+    endColumn: 4,
+  });
+  expect(searchLocation(file('review.md', 1), 8, 'Über 🌿 find', 8, 12)).toMatchObject({
+    line: 8,
+    column: 9,
+    endLine: 8,
+    endColumn: 13,
+  });
+});
 
 const preview: ReplacePreview = {
   id: 'rp_1',

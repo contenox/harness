@@ -67,6 +67,7 @@ vi.mock('../../../hooks/useWorkspaceFiles', () => {
   // Stable callbacks like the real hook; only the result object is fresh per render.
   const stable = {
     cache: {},
+    editor: { buffers: {} },
     files: [],
     isLoading: () => false,
     ensureLoaded: () => {},

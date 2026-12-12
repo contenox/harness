@@ -6,6 +6,8 @@
   min-height: 0;
 }
 
+.handle { z-index: 10; }
+
 .split {
   display: flex;
   flex: 1;
@@ -25,11 +27,34 @@
   flex: 1 1 0;
 }
 
+.split[data-layout='chat'] > .conversation {
+  order: -1;
+}
+
 .pane {
   flex: 0 0 480px;
   min-width: 320px;
   /* Keep the conversation usable even after dragging the divider and shrinking the window. */
   max-width: min(960px, calc(100% - 361px));
+  overflow: hidden;
+}
+
+.split[data-layout='editor'] > .pane {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: none;
+}
+
+.split[data-layout='editor']:not([data-assistant]) > .conversation,
+.split[data-layout='editor']:not([data-assistant]) > .handle,
+.pane[hidden] {
+  display: none;
+}
+
+.split[data-layout='editor'][data-pane] > .conversation {
+  flex: 0 0 clamp(300px, 30%, 440px);
+  max-width: min(680px, calc(100% - 361px));
+  min-width: 280px;
   overflow: hidden;
 }
 
@@ -41,9 +66,15 @@
     grid-template-rows: minmax(0, 1fr);
   }
 
-  .split[data-pane] > .conversation,
+  .split[data-layout='editor'][data-assistant] > .pane,
+  .split[data-layout='chat'][data-pane] > .conversation,
   .handle {
     display: none;
+  }
+
+  .split[data-layout='editor'][data-assistant] > .conversation {
+    min-width: 0;
+    max-width: 100%;
   }
 
   .pane {

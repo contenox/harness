@@ -249,7 +249,12 @@ export const ComposerFooterEnd = memo(function ComposerFooterEnd({
     <>
       {/* The probe must be a sibling of the group below: it measures the footer row, not the group. */}
       <span ref={probe} hidden aria-hidden />
-      <span className="ml-auto flex min-w-0 shrink items-center gap-1">
+      <span
+        className={
+          chipsInOverflow
+            ? 'ml-auto flex shrink-0 items-center gap-1'
+            : 'ml-auto flex min-w-0 shrink items-center gap-1'
+        }>
         <UsageMeter
           usage={usage}
           userMessages={userMessages}

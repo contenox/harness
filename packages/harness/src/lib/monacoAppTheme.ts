@@ -5,10 +5,26 @@ import { useTheme } from './themeContext';
 export const BEAM_MONACO_THEME_LIGHT = 'beam-light';
 export const BEAM_MONACO_THEME_DARK = 'beam-dark';
 
+// Monaco classifies Markdown headings and list markers as programming keywords.
+// Match the app's foreground and muted text while keeping code fences tokenized.
+function markdownRules(foreground: string, muted: string): editor.ITokenThemeRule[] {
+  return [
+    { token: 'keyword.md', foreground, fontStyle: 'bold' },
+    { token: 'keyword.table.header.md', foreground, fontStyle: 'bold' },
+    { token: 'keyword.table.left.md', foreground: muted },
+    { token: 'keyword.table.middle.md', foreground: muted },
+    { token: 'keyword.table.right.md', foreground: muted },
+    { token: 'comment.md', foreground: muted },
+    { token: 'string.md', foreground: muted },
+    { token: 'string.link.md', foreground: muted, fontStyle: 'underline' },
+    { token: 'variable.md', foreground: muted },
+  ];
+}
+
 const beamLight: editor.IStandaloneThemeData = {
   base: 'vs',
   inherit: true,
-  rules: [],
+  rules: markdownRules('2B2925', '6F6B63'),
   colors: {
     'editor.background': '#f8f9fa',
     'editor.foreground': '#2b2f33',
@@ -29,6 +45,9 @@ const beamLight: editor.IStandaloneThemeData = {
     'editorWidget.border': '#dee2e6',
     'editorSuggestWidget.background': '#ffffff',
     'editorSuggestWidget.border': '#dee2e6',
+    'editorSuggestWidget.selectedBackground': '#e6e4de',
+    'editorSuggestWidget.selectedForeground': '#282722',
+    'editorSuggestWidget.focusHighlightForeground': '#282722',
     'peekViewTitle.background': '#f1f3f5',
     'peekViewEditor.background': '#f8f9fa',
     'minimap.background': '#f8f9fa',
@@ -38,7 +57,7 @@ const beamLight: editor.IStandaloneThemeData = {
 const beamDark: editor.IStandaloneThemeData = {
   base: 'vs-dark',
   inherit: true,
-  rules: [],
+  rules: markdownRules('ECECEC', 'A3A3A3'),
   colors: {
     'editor.background': '#0d0e10',
     'editor.foreground': '#e8eaed',
@@ -59,6 +78,9 @@ const beamDark: editor.IStandaloneThemeData = {
     'editorWidget.border': '#24262a',
     'editorSuggestWidget.background': '#1a1c1f',
     'editorSuggestWidget.border': '#24262a',
+    'editorSuggestWidget.selectedBackground': '#3a403b',
+    'editorSuggestWidget.selectedForeground': '#f4f3ef',
+    'editorSuggestWidget.focusHighlightForeground': '#f4f3ef',
     'peekViewTitle.background': '#1a1c1f',
     'peekViewEditor.background': '#0d0e10',
     'minimap.background': '#0d0e10',

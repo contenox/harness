@@ -37,6 +37,9 @@ export function PermissionCard({ permission, onRespond }: PermissionCardProps) {
         {t('acp_chat.permission_card_title')}
       </Span>
 
+      {toolCall.title === 'browser.preview_screenshot' && (
+        <P className="text-text mt-2 text-sm">{t('browser.share_preview')}</P>
+      )}
       <div className="mt-2 min-w-0">
         <Span variant="status" className="text-text-muted">
           {toolCall.kind ?? t('acp_chat.permission_default_kind')}

@@ -100,7 +100,10 @@ export async function apiFetch<T>(url: string, options?: ApiFetchOptions): Promi
             };
           } else {
             if (isRecord(errorBody) && typeof errorBody.message === 'string') {
-              errorMessage = errorBody.message;
+              errorMessage =
+                errorBody.code === 'aws_credentials_expired'
+                  ? i18n.t('errors.awsCredentialsExpired')
+                  : errorBody.message;
             } else if (typeof apiError === 'string') {
               errorMessage = apiError;
             }

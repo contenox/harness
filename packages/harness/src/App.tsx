@@ -5,7 +5,7 @@ import './app.css';
 import { LaunchFolderHandler } from './components/LaunchFolderHandler';
 import { Layout } from './components/Layout';
 import { NavbarSlotProvider } from './components/NavbarSlot';
-import { CommandPalette } from './components/palette/CommandPalette';
+import { PaletteHost } from './components/palette/PaletteHost';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AcpSessionSidebar } from './components/sidebar/AcpSessionSidebar';
 import { routes } from './config/routes';
@@ -15,6 +15,7 @@ import { AuthContext } from './lib/authContext';
 import { AuthProvider } from './lib/AuthProvider';
 import { StagedAgentProvider } from './lib/StagedAgentProvider';
 import { StagedRootProvider } from './lib/StagedRootProvider';
+import { WorkbenchDraftsProvider } from './lib/WorkbenchDraftsProvider';
 
 const AuthPage = lazy(() => import('./pages/public/login/AuthPage'));
 
@@ -42,22 +43,54 @@ function AuthGate({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-function AuthenticatedAcpProvider({ children }: { children: ReactNode }) {
+function Workbench({ children }: { children: ReactNode }) {
   const { user } = useContext(AuthContext);
-  if (!user) return <>{children}</>;
-  return <AcpWorkspaceProvider>{children}</AcpWorkspaceProvider>;
+  const content = (
+    <StagedAgentProvider>
+      <StagedRootProvider>
+        <AdoptIntentProvider>
+          {user && <LaunchFolderHandler />}
+          {user ? <PaletteHost>{children}</PaletteHost> : children}
+        </AdoptIntentProvider>
+      </StagedRootProvider>
+    </StagedAgentProvider>
+  );
+  return (
+    <WorkbenchDraftsProvider>
+      {user ? <AcpWorkspaceProvider>{content}</AcpWorkspaceProvider> : content}
+    </WorkbenchDraftsProvider>
+  );
 }
 
-function AuthedLaunchFolderHandler() {
-  const { user } = useContext(AuthContext);
-  if (!user) return null;
-  return <LaunchFolderHandler />;
-}
-
-function AuthedCommandPalette() {
-  const { user } = useContext(AuthContext);
-  if (!user) return null;
-  return <CommandPalette />;
+function WorkbenchRoutes() {
+  return (
+    <ErrorBoundary>
+      <Suspense
+        fallback={
+          <div className="flex min-h-screen items-center justify-center">
+            <Spinner />
+          </div>
+        }>
+        <Routes>
+          {routes.map(({ element: Element, path, protected: guarded }) => (
+            <Route
+              key={path}
+              path={path}
+              element={
+                guarded === false ? (
+                  <Element />
+                ) : (
+                  <ProtectedRoute>
+                    <Element />
+                  </ProtectedRoute>
+                )
+              }
+            />
+          ))}
+        </Routes>
+      </Suspense>
+    </ErrorBoundary>
+  );
 }
 
 export default function App() {
@@ -65,52 +98,15 @@ export default function App() {
     <Router>
       <AuthProvider>
         <AuthGate>
-          <AuthenticatedAcpProvider>
-            <StagedAgentProvider>
-              <StagedRootProvider>
-                <AdoptIntentProvider>
-                  <AuthedCommandPalette />
-                  <AuthedLaunchFolderHandler />
-
-                  <NavbarSlotProvider>
-                    <Layout
-                      sidebarContent={({ setIsOpen }) => (
-                        <AcpSessionSidebar setIsOpen={setIsOpen} />
-                      )}
-                      defaultOpen={true}
-                      mainContent={
-                        <ErrorBoundary>
-                          <Suspense
-                            fallback={
-                              <div className="flex min-h-screen items-center justify-center">
-                                <Spinner />
-                              </div>
-                            }>
-                            <Routes>
-                              {routes.map((route, index) => {
-                                const Element = route.element;
-                                const wrappedElement =
-                                  route.protected !== false ? (
-                                    <ProtectedRoute>
-                                      <Element />
-                                    </ProtectedRoute>
-                                  ) : (
-                                    <Element />
-                                  );
-                                return (
-                                  <Route key={index} path={route.path} element={wrappedElement} />
-                                );
-                              })}
-                            </Routes>
-                          </Suspense>
-                        </ErrorBoundary>
-                      }
-                    />
-                  </NavbarSlotProvider>
-                </AdoptIntentProvider>
-              </StagedRootProvider>
-            </StagedAgentProvider>
-          </AuthenticatedAcpProvider>
+          <Workbench>
+            <NavbarSlotProvider>
+              <Layout
+                sidebarContent={({ setIsOpen }) => <AcpSessionSidebar setIsOpen={setIsOpen} />}
+                defaultOpen
+                mainContent={<WorkbenchRoutes />}
+              />
+            </NavbarSlotProvider>
+          </Workbench>
         </AuthGate>
       </AuthProvider>
     </Router>

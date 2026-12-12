@@ -71,3 +71,28 @@ export const ThreePane: Story = {
     </div>
   ),
 };
+
+export const Workbench: Story = {
+  render: () => (
+    <ResizablePanelGroup className="h-96 border border-line">
+      <aside className="shrink-0 basis-56 bg-sidebar p-3">Workspace</aside>
+      <ResizablePanelHandle
+        target="previous"
+        minimum={160}
+        maximum={340}
+        reserve={300}
+        aria-label="Resize workspace"
+      />
+      <ResizablePanelGroup orientation="vertical" className="flex-1">
+        <main className="min-h-0 flex-1 p-3">Document</main>
+        <ResizablePanelHandle
+          orientation="vertical"
+          minimum={90}
+          reserve={120}
+          aria-label="Resize tools"
+        />
+        <section className="shrink-0 basis-32 p-3">Search results</section>
+      </ResizablePanelGroup>
+    </ResizablePanelGroup>
+  ),
+};

@@ -1,5 +1,14 @@
 import { forwardRef, useCallback, useState, type ReactNode } from "react";
-import { ChevronRight, File, Folder, FolderOpen } from "lucide-react";
+import {
+  ChevronRight,
+  File,
+  FileText,
+  FileCode,
+  FileImage,
+  FileJson,
+  Folder,
+  FolderOpen,
+} from "lucide-react";
 import { cn } from "../utils";
 
 export type FileTreeIndicatorStatus = "allow" | "approve" | "deny" | "unreachable";
@@ -48,6 +57,14 @@ function IndicatorRow({ indicators }: { indicators: FileTreeIndicator[] }) {
   );
 }
 
+function documentIcon(name: string) {
+  if (/\.(md|mdx|markdown|txt|rst|tex|adoc)$/i.test(name)) return FileText;
+  if (/\.(ts|tsx|js|jsx|html|py|rs|go|css|sh)$/i.test(name)) return FileCode;
+  if (/\.(json|ya?ml|toml)$/i.test(name)) return FileJson;
+  if (/\.(jpg|jpeg|png|gif|webp|svg)$/i.test(name)) return FileImage;
+  return File;
+}
+
 export interface FileTreeProps extends React.HTMLAttributes<HTMLDivElement> {
   nodes: FileTreeNode[];
   selectedId?: string | null;
@@ -74,7 +91,7 @@ export const FileTree = forwardRef<HTMLDivElement, FileTreeProps>(function FileT
     defaultExpanded,
     expandedIds,
     onExpandedChange,
-    indent = 16,
+    indent = 14,
     initialDepth = 0,
     renderChildren,
     renderActions,
@@ -188,16 +205,15 @@ function FileTreeItem({
     [handleRowClick, node.isDirectory, expanded, setExpanded],
   );
 
+  const actions = renderActions?.(node);
+  const FileIcon = node.isDirectory ? ChevronRight : documentIcon(node.name);
   const rowShellClass = cn(
-    "flex w-full items-center gap-1.5 rounded px-2 py-1 text-left",
-    "text-text dark:text-dark-text",
-    "hover:bg-surface-100 dark:hover:bg-dark-surface-200",
+    "flex h-6 w-full items-center gap-1.5 px-2 text-left text-[13px] text-text hover:bg-hover",
+    actions && "pr-7",
     node.dimmed && "opacity-50",
-    isSelected &&
-      "bg-primary-50/50 text-primary-700 dark:bg-dark-primary-900/30 dark:text-dark-primary-400",
+    isSelected && "bg-selected hover:bg-selected",
   );
 
-  const actions = renderActions?.(node);
   const actionSlot = actions ? (
     <div
       className="absolute top-1/2 right-1 flex -translate-y-1/2 items-center opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100"
@@ -208,8 +224,24 @@ function FileTreeItem({
   ) : null;
 
   return (
-    <div role="treeitem" aria-expanded={node.isDirectory ? expanded : undefined}>
-      <div className="group relative" onContextMenu={onNodeContextMenu ? e => { e.preventDefault(); e.stopPropagation(); onNodeContextMenu(node); } : undefined}>
+    <div
+      role="treeitem"
+      aria-label={node.name}
+      aria-selected={isSelected}
+      aria-expanded={node.isDirectory ? expanded : undefined}
+    >
+      <div
+        className="group relative"
+        onContextMenu={
+          onNodeContextMenu
+            ? (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onNodeContextMenu(node);
+              }
+            : undefined
+        }
+      >
         {node.isDirectory && directoryClickMode === "navigate" ? (
           <div
             className={rowShellClass}
@@ -248,30 +280,16 @@ function FileTreeItem({
             onKeyDown={handleKeyDown}
             className={rowShellClass}
             style={{ paddingLeft: depth * indent + 8 }}
-            title={node.title}
+            title={node.title ?? node.path ?? node.name}
           >
-            {node.isDirectory ? (
-              <>
-                <ChevronRight
-                  className={cn(
-                    "h-3.5 w-3.5 shrink-0 transition-transform",
-                    "text-text-muted dark:text-dark-text-muted",
-                    expanded && "rotate-90",
-                  )}
-                />
-                {expanded ? (
-                  <FolderOpen className="h-4 w-4 shrink-0 text-warning dark:text-dark-warning" />
-                ) : (
-                  <Folder className="h-4 w-4 shrink-0 text-warning dark:text-dark-warning" />
-                )}
-              </>
-            ) : (
-              <>
-                <span className="w-3.5 shrink-0" />
-                <File className="h-4 w-4 shrink-0 text-text-muted dark:text-dark-text-muted" />
-              </>
-            )}
-            <span className="min-w-0 flex-1 truncate font-mono text-xs">{node.name}</span>
+            <FileIcon
+              aria-hidden
+              className={cn(
+                "size-3.5 shrink-0 text-text-muted",
+                node.isDirectory && expanded && "rotate-90",
+              )}
+            />
+            <span className="min-w-0 flex-1 truncate">{node.name}</span>
             {hasIndicators && <IndicatorRow indicators={node.indicators!} />}
           </button>
         )}

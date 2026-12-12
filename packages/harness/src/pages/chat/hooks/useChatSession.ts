@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { initialAcpSessionState } from '../../../hooks/acpSessionState';
 import { EMPTY_SESSION_KEY } from '../../../hooks/acpWorkspaceState';
-import { useChatPane } from '../../../hooks/chatPaneStore';
+import { promoteChatPane, useChatPane } from '../../../hooks/chatPaneStore';
 import { useAcpWorkspace } from '../../../hooks/useAcpWorkspace';
 import { useAgentTitles } from '../../../hooks/useAgentTitles';
 import { useSetupStatus } from '../../../hooks/useSetupStatus';
@@ -18,6 +18,7 @@ import { classifyAcpExecutionError } from '../../../lib/acpFailureKind';
 import { adoptResultFromMeta } from '../../../lib/adoptMeta';
 import { useStagedAgent } from '../../../lib/stagedAgent';
 import { useStagedRoot } from '../../../lib/stagedRoot';
+import type { SearchLocation } from '../../../lib/workspaceReplace';
 import { canAttachAudio } from '../lib/audioAttachments';
 import {
   splitComposerOptions,
@@ -32,6 +33,7 @@ import {
   relativeWorkspacePath,
   resolveWorkspaceRoot,
 } from '../lib/workspaceRoot';
+import { useWorkspaceDispatch } from './useWorkspaceDispatch';
 
 const HITL_POLICY_CONFIG_ID = 'hitl-policy';
 
@@ -89,28 +91,23 @@ export function useChatSession(
   const stagedAgentTitle = titleOf(stagedExternalAgent);
 
   const [stagedConfig, setStagedConfig] = useState<Record<string, SessionConfigOptionValue>>({});
-  const { stagedRoot: launchRoot, setStagedRoot: setLaunchRoot } = useStagedRoot();
-  useEffect(() => {
-    if (!onEmptyChat || launchRoot == null) return;
-    setStagedConfig(prev => ({ ...prev, [WORKSPACE_ROOT_CONFIG_ID]: launchRoot }));
-    setLaunchRoot(null);
-  }, [onEmptyChat, launchRoot, setLaunchRoot]);
-
-  const stagedRoot = stagedConfig[WORKSPACE_ROOT_CONFIG_ID];
+  // Keep the explicit project above routes. Consuming it into component state
+  // makes Back reopen the most recent chat's project instead of this draft.
+  const { stagedRoot, setStagedRoot: selectProject } = useStagedRoot();
   const defaultRoot = configOptionCurrentValue(
     workspace.workspaceConfigOptions,
     WORKSPACE_ROOT_CONFIG_ID,
   );
-  const { roots: projectRoots } = useWorkspaceRoots();
+  const { roots: projectRoots, defaultRoot: localRoot } = useWorkspaceRoots();
   const recentRoot = useMemo(
     () => mostRecentProjectRoot(workspace.sessions, projectRoots),
     [workspace.sessions, projectRoots],
   );
   const workspaceRoot = resolveWorkspaceRoot({
     onEmptyChat,
-    stagedRoot: typeof stagedRoot === 'string' ? stagedRoot : undefined,
+    stagedRoot: stagedRoot ?? undefined,
     recentRoot,
-    defaultRoot,
+    defaultRoot: defaultRoot ?? localRoot?.path,
     activeSessionCwd: sessionInfo?.cwd ?? null,
   });
 
@@ -124,11 +121,12 @@ export function useChatSession(
 
   const paneKey =
     sessionId ?? (workspaceRoot ? EMPTY_SESSION_KEY + ':' + workspaceRoot : EMPTY_SESSION_KEY);
-  const { state: paneState, dispatch: dispatchPane } = useChatPane(paneKey);
+  const { state: paneState, dispatch } = useChatPane(paneKey);
+  const dispatchPane = useWorkspaceDispatch(dispatch);
   const openFile = useCallback(
-    (path: string) => {
+    (path: string, reveal?: SearchLocation) => {
       const relative = relativeWorkspacePath(path, workspaceRoot, window.contenoxDesktop?.platform);
-      if (relative !== null) dispatchPane({ type: 'openFile', path: relative });
+      if (relative !== null) dispatchPane({ type: 'openFile', path: relative, reveal });
     },
     [dispatchPane, workspaceRoot],
   );
@@ -172,7 +170,10 @@ export function useChatSession(
           runTerminal,
           openTerminal,
           clearStagedAgent: () => setStagedAgent(null),
-          onSessionCreated,
+          onSessionCreated: sid => {
+            promoteChatPane(paneKey, sid);
+            onSessionCreated(sid);
+          },
         },
         payload,
       ),
@@ -188,19 +189,18 @@ export function useChatSession(
       openTerminal,
       setStagedAgent,
       onSessionCreated,
+      paneKey,
     ],
   );
 
   const changeConfig = useCallback(
     (configId: string, value: SessionConfigOptionValue) => {
-      if (sessionId == null) setStagedConfig(prev => ({ ...prev, [configId]: value }));
-      else setConfigOption(configId, value);
+      if (sessionId != null) setConfigOption(configId, value);
+      else if (configId === WORKSPACE_ROOT_CONFIG_ID && typeof value === 'string')
+        selectProject(value);
+      else setStagedConfig(prev => ({ ...prev, [configId]: value }));
     },
-    [sessionId, setConfigOption],
-  );
-  const selectProject = useCallback(
-    (path: string) => setStagedConfig(prev => ({ ...prev, [WORKSPACE_ROOT_CONFIG_ID]: path })),
-    [],
+    [sessionId, setConfigOption, selectProject],
   );
 
   const refreshCatalog = useCallback(() => {

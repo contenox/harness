@@ -18,6 +18,14 @@ type BackendFormProps = {
   setConfigType: (value: string) => void;
 };
 
+const backendTypes = [
+  { value: 'ollama', label: 'Ollama (local)' },
+  { value: 'vllm', label: 'vLLM' },
+  { value: 'local', label: 'Local (GGUF / llama.cpp)' },
+  { value: 'openvino', label: 'OpenVINO (local IR)' },
+  { value: 'modeld', label: 'modeld node (local or remote)' },
+];
+
 export default function BackendForm({
   editingBackend,
   onCancel,
@@ -123,13 +131,11 @@ export default function BackendForm({
           <Select
             value={configType}
             onChange={e => setConfigType(e.target.value)}
-            options={[
-              { value: 'ollama', label: 'Ollama (local)' },
-              { value: 'vllm', label: 'vLLM' },
-              { value: 'local', label: 'Local (GGUF / llama.cpp)' },
-              { value: 'openvino', label: 'OpenVINO (local IR)' },
-              { value: 'modeld', label: 'modeld node (local or remote)' },
-            ]}
+            options={
+              editingBackend && !backendTypes.some(type => type.value === editingBackend.type)
+                ? [{ value: editingBackend.type, label: editingBackend.type }, ...backendTypes]
+                : backendTypes
+            }
             disabled={isPending}
           />
         </FormField>

@@ -2,6 +2,7 @@ import { Button, InlineNotice, P } from '@contenox/ui';
 import { Cpu } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useProviderLoginFlow } from '../../hooks/useProviderLoginFlow';
+import { updateWritingPreferences } from '../../lib/writingPreferences';
 import { DeviceCodeSteps } from './DeviceCodeSteps';
 import { useBrowserHandoff } from './useBrowserHandoff';
 import { CODEX } from './useSignInFlow';
@@ -40,6 +41,13 @@ export function ChatGptLoginPanel({ onSignedIn, onUseLocal, onUseOtherProviders 
         />
       ) : (
         <>
+          <Button
+            variant="outline"
+            size="lg"
+            className="w-full"
+            onClick={() => updateWritingPreferences({ layout: 'editor' })}>
+            {t('writing.startWriting')}
+          </Button>
           <Button size="lg" className="w-full" isLoading={flow.starting} onClick={flow.start}>
             {t('signin.title')}
           </Button>

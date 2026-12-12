@@ -85,9 +85,16 @@ export function ConnectorCatalog({
                 : t(`connectors.catalog.auth_${selected.auth}`, { name: selected.name })}
             </InlineNotice>
             <div className="text-text-muted font-mono text-xs break-all">{selected.url}</div>
-            <ExternalLink href={selected.docs}>
-              {t('connectors.catalog.guide', { name: selected.name })}
-            </ExternalLink>
+            {selected.id === 'github' && (
+              <ExternalLink href="https://github.com/settings/personal-access-tokens/new">
+                {t('repoReview.createToken')}
+              </ExternalLink>
+            )}
+            <div>
+              <ExternalLink href={selected.docs}>
+                {t('connectors.catalog.guide', { name: selected.name })}
+              </ExternalLink>
+            </div>
           </div>
           <ConnectorForm
             key={selected.id}

@@ -3,6 +3,7 @@ const { readFile } = require('node:fs/promises');
 const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
 const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio.js');
 const { z } = require('zod');
+const { blockNames, checkDraft } = require('./markdownCheck.cjs');
 
 const [endpointFile, installation] = process.argv.slice(2);
 const limit = 5 * 1024 * 1024;
@@ -26,6 +27,14 @@ async function call(action, args, signal) {
   }
   const bytes = Buffer.concat(chunks);
   if (!response.ok) throw new Error(bytes.toString('utf8', 0, 2048) || 'Browser unavailable.');
+  if (action === 'render_markdown' || action === 'preview_screenshot') {
+    const { report, jpeg } = JSON.parse(bytes.toString('utf8'));
+    const details = action === 'render_markdown' ? checkDraft(report, args.expectedBlocks, args.expectedTitle) : report;
+    return { content: [
+      { type: 'text', text: JSON.stringify(details) },
+      { type: 'image', mimeType: 'image/jpeg', data: jpeg },
+    ] };
+  }
   const mimeType = response.headers.get('content-type');
   if (mimeType === 'image/jpeg' || mimeType === 'audio/wav') {
     const type = mimeType === 'image/jpeg' ? 'image' : 'audio';
@@ -41,6 +50,25 @@ function tool(name, description, inputSchema, readOnlyHint) {
 tool('navigate', 'Open an HTTP or HTTPS URL in Browser.', { url: z.string() }, false);
 tool('snapshot', 'Read page text and labeled main-frame controls, including checked states and select options. Use control refs from the latest snapshot. Take another after navigation or when a control changes.', {}, true);
 tool('screenshot', 'Capture the current Browser viewport as an image, including while chat is open.', {}, true);
+// The runtime supplies the requesting chat via MCP metadata, outside the
+// model's argument schema. The agent cannot select another chat or a rectangle.
+server.registerTool('preview_screenshot', {
+  description: 'Inspect the user’s OPEN draft visually. Use first for questions like “does my tip render correctly?” or “how does this page look?” Returns a screenshot of the current chat’s visible Markdown/MDX preview with unsaved edits. Also identifies callouts and tables rendered in the visible area. No filename needed. For text you are composing, use render_markdown.',
+  inputSchema: {}, annotations: { readOnlyHint: true },
+}, (_, { signal, _meta }) => {
+  const session = _meta?.['contenox.dev/previewSession'];
+  if (typeof session !== 'string' || !session) throw new Error('Open a desktop chat with a document preview.');
+  return call('preview_screenshot', { session }, signal);
+});
+tool('render_markdown',
+  'Visually check a draft before sending or saving it. Render your own Markdown for GitHub, GitLab, DEV.to, Docusaurus or CommonMark. Include the blocks the user requested in expectedBlocks. Check the image, missingBlocks and warnings. Stop after success or two repair attempts. Never repeat an unchanged check. This local approximation reads no files, executes no MDX and does not publish. Use preview_screenshot for the user’s open document.',
+  {
+    markdown: z.string().min(1).max(20000).describe('The Markdown source to check. Include the real front matter, headings and blocks. Do not fence the entire draft.'),
+    dialect: z.enum(['github', 'gitlab', 'devto', 'docusaurus', 'commonmark']).describe('Target format. GitHub alerts start with > [!NOTE] on a line alone. GitLab also supports [[_TOC_]], > [!WARNING] Title and {+changes+}. DEV.to uses {% details Title %} and {% enddetails %}. Docusaurus tips use :::tip[Title]\nBody\n::: on separate lines.'),
+    expectedBlocks: z.array(z.enum(blockNames)).max(blockNames.length).optional().describe('Block types requested by the author, for example ["tip","table"]. Checks the entire draft, including other pages.'),
+    expectedTitle: z.string().trim().min(1).max(120).optional().describe('Use only for an explicitly requested GitLab or Docusaurus callout title or DEV.to disclosure label. Omit for headings, checklists and GitHub alerts, which use fixed labels.'),
+    page: z.number().int().min(1).optional().describe('One-based page. Starts at 1. Repeat with the same source to see later pages.'),
+  }, true);
 tool('tab_audio', 'Record audio playing in the Browser tab as a WAV clip.', { seconds: z.number().int().min(1).max(10) }, true);
 const ref = z.string().min(1).describe('Control reference from the latest snapshot.');
 const coordinate = z.number().int().nonnegative().optional();
